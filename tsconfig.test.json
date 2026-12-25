@@ -1,0 +1,19 @@
+{
+  // Used exclusively by Vitest. Extends web's tsconfig so React JSX and
+  // @krikbuzz/shared paths resolve without needing a build step.
+  "extends": "./apps/web/tsconfig.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "types": ["vitest/globals"]
+  },
+  "include": [
+    "tests/**/*.ts",
+    "apps/web/lib/**/*.ts",
+    "apps/web/lib/**/*.tsx",
+    "apps/api/src/**/*.ts",
+    "packages/shared/src/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
+}

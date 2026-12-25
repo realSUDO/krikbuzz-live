@@ -1,3 +1,53 @@
+<!-- BEGIN:project-context -->
+
+## Project: krikbuzz-live
+
+pnpm workspaces + Turborepo. **Always use `pnpm`** — never npm or yarn.
+
+**Structure**
+```
+apps/web        @krikbuzz/web    Next.js 16, App Router, Tailwind, Turbopack  :3000
+apps/api        @krikbuzz/api    Express 4, TypeScript, tsx watch              :3001
+packages/shared @krikbuzz/shared Shared TS contracts — source-only, no build
+specs/                           Engineering and product docs
+```
+
+**Specs layout**
+```
+specs/00-constitution.md          Non-negotiable engineering and product principles
+specs/01-product/
+  product-brief.md                What Krikbuzz is, who it's for, what we're building
+  requirements.md                 Features, constraints, acceptance criteria
+  user-flows.md                   How users interact with the product
+specs/<feature-or-phase>/
+  spec.md                         What to build and why (requirements, decisions)
+  plan.md                         How to build it (tasks, sequence, open questions)
+```
+Read `specs/01-product/` first on any new feature. For a specific feature or phase, read its `spec.md` then `plan.md` before writing code.
+
+**Commit style** 
+git commit -m "[FEAT/FIX/CHORE/etc]: message"
+
+
+**Commands** (all from repo root)
+```
+pnpm dev                          dev all apps
+pnpm --filter @krikbuzz/web dev   dev one app
+pnpm build / lint / install
+pnpm setup:env                    seed root .env from .env.example
+pnpm --filter @krikbuzz/api add <pkg>
+```
+
+**Conventions**
+- Next.js docs: `apps/web/node_modules/next/dist/docs/` — read before writing Next.js code.
+- `@krikbuzz/shared` resolves via `paths` in each app's `tsconfig.json` — no build step needed.
+- ESLint flat config (`eslint.config.mjs`) in all packages — no `.eslintrc.*`.
+- **ES modules only** (`"type": "module"` in all `package.json` files) — no CommonJS (`require`, `module.exports`, `exports.*`, `.cjs`, or `"module": "commonjs"`). In `apps/api` (`NodeNext`), use `.js` extensions on relative TS imports.
+- Shared root `.env` is gitignored and seeded from `.env.example` via `pnpm setup:env` (symlinked as `apps/web/.env` and `apps/api/.env`). Never commit secrets.
+- Read `specs/` before implementing features.
+
+<!-- END:project-context -->
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
