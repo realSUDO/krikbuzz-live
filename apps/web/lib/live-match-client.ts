@@ -1,8 +1,19 @@
 import type {
+  AdminMatchStatusResponse,
+  AuthResponse,
   BallEvent,
   BallsReplayResponse,
+  ChatHistoryResponse,
+  ChatMessage,
   InningsSnapshot,
+  LeaderboardEntry,
   MatchDetailResponse,
+  PredictionInput,
+  PredictionRecord,
+  PredictionsMeResponse,
+  PublicUser,
+  SimulateRequest,
+  SimulationStatus,
 } from "@krikbuzz/shared";
 import type {
   BallDetail,
@@ -205,4 +216,174 @@ export function mapMatchDetailToMeta(
     currentPartnership: fallbackMeta.currentPartnership,
     lastWicket: fallbackMeta.lastWicket,
   };
+}
+
+// ── Stage 4: Auth, Predictions, Leaderboard, Chat & Admin clients ──────
+
+export type ApiCallResult<T> =
+  | { ok: true; status: number; data: T }
+  | { ok: false; status: number; error: string; code?: string };
+
+async function jsonRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  token?: string | null
+): Promise<ApiCallResult<T>> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    ...(init.body ? { "Content-Type": "application/json" } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+
+  try {
+    const res = await fetch(`${getApiBaseUrl()}${path}`, {
+      ...init,
+      headers,
+      cache: "no-store",
+    });
+    const text = await res.text();
+    const parsed = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        error:
+          typeof parsed?.error === "string"
+            ? parsed.error
+            : `Request failed with HTTP ${res.status}`,
+        code: typeof parsed?.code === "string" ? parsed.code : undefined,
+      };
+    }
+    return {
+      ok: true,
+      status: res.status,
+      data: parsed as T,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      error: "Unable to reach the API server",
+      code: "NETWORK_ERROR",
+    };
+  }
+}
+
+export function signupUser(input: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<ApiCallResult<AuthResponse>> {
+  return jsonRequest<AuthResponse>("/api/auth/signup", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function loginUser(input: {
+  email: string;
+  password: string;
+}): Promise<ApiCallResult<AuthResponse>> {
+  return jsonRequest<AuthResponse>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function logoutUser(token: string): Promise<ApiCallResult<{ ok: boolean }>> {
+  return jsonRequest<{ ok: boolean }>(
+    "/api/auth/logout",
+    { method: "POST" },
+    token
+  );
+}
+
+export function fetchCurrentUser(
+  token: string
+): Promise<ApiCallResult<{ user: PublicUser }>> {
+  return jsonRequest<{ user: PublicUser }>("/api/auth/me", { method: "GET" }, token);
+}
+
+export function fetchLeaderboard(
+  matchId: string
+): Promise<ApiCallResult<LeaderboardEntry[]>> {
+  return jsonRequest<LeaderboardEntry[]>(
+    `/api/matches/${encodeURIComponent(matchId)}/leaderboard`
+  );
+}
+
+export function fetchChatHistory(
+  matchId: string,
+  limit = 50
+): Promise<ApiCallResult<ChatHistoryResponse>> {
+  return jsonRequest<ChatHistoryResponse>(
+    `/api/matches/${encodeURIComponent(matchId)}/chat?limit=${limit}`
+  );
+}
+
+export function postChatMessage(
+  matchId: string,
+  token: string,
+  text: string
+): Promise<ApiCallResult<ChatMessage>> {
+  return jsonRequest<ChatMessage>(
+    `/api/matches/${encodeURIComponent(matchId)}/chat`,
+    {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    },
+    token
+  );
+}
+
+export function fetchMyPredictions(
+  matchId: string,
+  token: string
+): Promise<ApiCallResult<PredictionsMeResponse>> {
+  return jsonRequest<PredictionsMeResponse>(
+    `/api/matches/${encodeURIComponent(matchId)}/predictions/me`,
+    { method: "GET" },
+    token
+  );
+}
+
+export function submitPredictionApi(
+  matchId: string,
+  token: string,
+  input: PredictionInput
+): Promise<ApiCallResult<PredictionRecord>> {
+  return jsonRequest<PredictionRecord>(
+    `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+    token
+  );
+}
+
+export function fetchAdminStatus(
+  matchId: string,
+  token: string
+): Promise<ApiCallResult<AdminMatchStatusResponse>> {
+  return jsonRequest<AdminMatchStatusResponse>(
+    `/api/admin/matches/${encodeURIComponent(matchId)}/status`,
+    { method: "GET" },
+    token
+  );
+}
+
+export function controlSimulation(
+  matchId: string,
+  token: string,
+  body: SimulateRequest
+): Promise<ApiCallResult<SimulationStatus>> {
+  return jsonRequest<SimulationStatus>(
+    `/api/matches/${encodeURIComponent(matchId)}/simulate`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+    token
+  );
 }

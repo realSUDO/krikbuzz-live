@@ -15,6 +15,13 @@
       "when": 1798232339311,
       "tag": "0001_stage3_players_and_delivery_fks",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798232977608,
+      "tag": "0002_stage4_auth_predictions_chat",
+      "breakpoints": true
     }
   ]
 }

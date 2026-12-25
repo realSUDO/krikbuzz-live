@@ -1,14 +1,40 @@
 import { relations } from 'drizzle-orm';
+import { accounts, sessions, users } from './auth.js';
+import { chatMessages } from './chat.js';
 import { deliveries } from './deliveries.js';
 import { innings } from './innings.js';
 import { matches } from './matches.js';
 import { players } from './players.js';
+import { predictions } from './predictions.js';
 import { simulationControls } from './simulation-control.js';
+
+export const usersRelations = relations(users, ({ many }) => ({
+  sessions: many(sessions),
+  accounts: many(accounts),
+  predictions: many(predictions),
+  chatMessages: many(chatMessages),
+}));
+
+export const sessionsRelations = relations(sessions, ({ one }) => ({
+  user: one(users, {
+    fields: [sessions.userId],
+    references: [users.id],
+  }),
+}));
+
+export const accountsRelations = relations(accounts, ({ one }) => ({
+  user: one(users, {
+    fields: [accounts.userId],
+    references: [users.id],
+  }),
+}));
 
 export const matchesRelations = relations(matches, ({ many, one }) => ({
   innings: many(innings),
   players: many(players),
   deliveries: many(deliveries),
+  predictions: many(predictions),
+  chatMessages: many(chatMessages),
   simulationControl: one(simulationControls, {
     fields: [matches.id],
     references: [simulationControls.matchId],
@@ -70,3 +96,25 @@ export const simulationControlsRelations = relations(
     }),
   }),
 );
+
+export const predictionsRelations = relations(predictions, ({ one }) => ({
+  match: one(matches, {
+    fields: [predictions.matchId],
+    references: [matches.id],
+  }),
+  user: one(users, {
+    fields: [predictions.userId],
+    references: [users.id],
+  }),
+}));
+
+export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
+  match: one(matches, {
+    fields: [chatMessages.matchId],
+    references: [matches.id],
+  }),
+  user: one(users, {
+    fields: [chatMessages.userId],
+    references: [users.id],
+  }),
+}));

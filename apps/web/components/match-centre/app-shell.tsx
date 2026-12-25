@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { PublicUser } from "@krikbuzz/shared";
 import { Avatar } from "@/components/ui/avatar";
@@ -140,6 +141,14 @@ export function TopNav({
                 </button>
               );
             })}
+            {currentUser?.role === "admin" && (
+              <Link
+                href="/admin"
+                className="relative flex h-14 items-center px-4 text-sm font-semibold text-foreground-muted transition-colors hover:text-lime"
+              >
+                Admin
+              </Link>
+            )}
           </nav>
         </div>
 

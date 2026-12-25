@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MatchDetailResponse, RealtimeEvent } from "@krikbuzz/shared";
+import type { ChatMessage, MatchDetailResponse, RealtimeEvent } from "@krikbuzz/shared";
 import type {
   BallDetail,
   ConnectionState,
@@ -18,6 +18,8 @@ export type LiveMatchHookResult = {
   source: "mock" | "api";
   detail: MatchDetailResponse | null;
   liveBalls: BallDetail[];
+  liveChatMessages: ChatMessage[];
+  leaderboardVersion: number;
   connectionState: ConnectionState;
   lastSeq: number;
   lastSyncedAt: string | null;
@@ -34,6 +36,8 @@ export function useLiveMatch(
   const [source, setSource] = useState<"mock" | "api">("mock");
   const [detail, setDetail] = useState<MatchDetailResponse | null>(null);
   const [liveBalls, setLiveBalls] = useState<BallDetail[]>([]);
+  const [liveChatMessages, setLiveChatMessages] = useState<ChatMessage[]>([]);
+  const [leaderboardVersion, setLeaderboardVersion] = useState(0);
   const [connectionState, setConnectionState] = useState<ConnectionState>("live");
   const [lastSeq, setLastSeq] = useState<number>(0);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -140,10 +144,28 @@ export function useLiveMatch(
           return;
         }
 
+        if (frame.type === "chat") {
+          const nextMsg: ChatMessage = {
+            id: frame.message.id,
+            matchId: frame.matchId,
+            userId: frame.message.userId,
+            displayName: frame.message.displayName,
+            text: frame.message.text,
+            createdAt: frame.message.createdAt,
+          };
+          setLiveChatMessages((prev) =>
+            prev.some((m) => m.id === nextMsg.id) ? prev : [...prev, nextMsg]
+          );
+          return;
+        }
+
         if (
           frame.type === "leaderboard_updated" ||
           frame.type === "match_status"
         ) {
+          if (frame.type === "leaderboard_updated") {
+            setLeaderboardVersion((v) => v + 1);
+          }
           void refreshSnapshot();
         }
       };
@@ -241,6 +263,8 @@ export function useLiveMatch(
     source,
     detail,
     liveBalls,
+    liveChatMessages,
+    leaderboardVersion,
     connectionState,
     lastSeq,
     lastSyncedAt,

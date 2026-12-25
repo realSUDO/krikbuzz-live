@@ -34,15 +34,17 @@ export function FanChat({
   viewState = "ready",
   onRetry,
   embedded = false,
+  externalError = null,
 }: {
   messages: ChatMessage[];
-  onSendMessage: (text: string) => void;
+  onSendMessage: (text: string) => void | Promise<void>;
   currentUser: PublicUser | null;
   onRequestSignIn: () => void;
   connectionState: ConnectionState;
   viewState?: ViewState;
   onRetry?: () => void;
   embedded?: boolean;
+  externalError?: string | null;
 }) {
   const [draft, setDraft] = useState("");
   const [feedback, setFeedback] = useState<{
@@ -166,12 +168,12 @@ export function FanChat({
             })}
           </div>
 
-          {feedback && (
+          {(feedback || externalError) && (
             <div
               role="alert"
               className={cn(
                 "flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs shadow-xs",
-                feedback.kind === "moderation"
+                feedback?.kind === "moderation" || externalError
                   ? "border-wicket-border bg-pastel-rose text-foreground"
                   : "border-six-border bg-pastel-butter text-foreground"
               )}
@@ -180,10 +182,12 @@ export function FanChat({
                 size={14}
                 className={cn(
                   "mt-0.5 shrink-0",
-                  feedback.kind === "moderation" ? "text-wicket" : "text-stale"
+                  feedback?.kind === "moderation" || externalError
+                    ? "text-wicket"
+                    : "text-stale"
                 )}
               />
-              <span>{feedback.message}</span>
+              <span>{feedback?.message ?? externalError}</span>
             </div>
           )}
 

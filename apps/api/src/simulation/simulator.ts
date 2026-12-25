@@ -33,6 +33,12 @@ export type SimulationManagerOptions = {
   autoIdleStopMs?: number;
   outcomeGenerator?: () => DeliveryOutcome;
   onDeliveryCommitted?: (matchId: string, seq: number) => void;
+  onOverCompleted?: (
+    matchId: string,
+    innings: number,
+    over: number,
+    actualRuns: number,
+  ) => Promise<void>;
 };
 
 type ActiveLoop = {
@@ -49,6 +55,12 @@ export class SimulationManager {
   private readonly autoIdleStopMs: number;
   private readonly outcomeGenerator: () => DeliveryOutcome;
   private readonly onDeliveryCommitted?: (matchId: string, seq: number) => void;
+  private readonly onOverCompleted?: (
+    matchId: string,
+    innings: number,
+    over: number,
+    actualRuns: number,
+  ) => Promise<void>;
 
   private readonly loops = new Map<string, ActiveLoop>();
   private readonly viewerCounts = new Map<string, number>();
@@ -66,6 +78,7 @@ export class SimulationManager {
     this.autoIdleStopMs = options.autoIdleStopMs ?? DEFAULT_AUTO_IDLE_STOP_MS;
     this.outcomeGenerator = options.outcomeGenerator ?? generateDeliveryOutcome;
     this.onDeliveryCommitted = options.onDeliveryCommitted;
+    this.onOverCompleted = options.onOverCompleted;
 
     this.idleCheckTimer = setInterval(() => {
       void this.checkAutoIdleStops();
@@ -304,6 +317,22 @@ export class SimulationManager {
       await this.eventBus.publish(channel, committed.ball);
 
       if (committed.overCompleted && committed.completedOver) {
+        if (this.onOverCompleted) {
+          try {
+            await this.onOverCompleted(
+              matchId,
+              committed.completedOver.innings,
+              committed.completedOver.over,
+              committed.completedOver.actualRuns,
+            );
+          } catch (err) {
+            console.error(
+              `Prediction settlement failed for ${matchId} inn ${committed.completedOver.innings} over ${committed.completedOver.over}:`,
+              err,
+            );
+          }
+        }
+
         await this.eventBus.publish(channel, {
           type: 'leaderboard_updated',
           matchId,

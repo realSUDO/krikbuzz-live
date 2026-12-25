@@ -15,6 +15,7 @@
     "test:stage1": "vitest run tests/stage-1-foundation",
     "test:stage2": "vitest run tests/stage-2-visual-foundation",
     "test:stage3": "vitest run tests/stage-3-live-match-engine",
+    "test:stage4": "vitest run tests/stage-4-auth-and-interaction",
     "test:coverage": "vitest run --coverage",
     "setup:env": "node scripts/setup-env.js"
   },

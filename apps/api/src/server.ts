@@ -1,11 +1,21 @@
 import http from 'node:http';
 import express, { type RequestHandler } from 'express';
 import type { HealthResponse } from '@krikbuzz/shared';
+import { createAuthMiddleware } from './auth/middleware.js';
+import type { AuthService } from './auth/service.js';
 import type { DatabaseStatus } from './db/index.js';
 import type { EventBus } from './realtime/pubsub.js';
 import { RealtimeHub } from './realtime/ws-server.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createInteractionRouter } from './routes/interactions.js';
 import { createMatchRouter } from './routes/matches.js';
+import type { InteractionRepository } from './services/interaction-repository.js';
 import type { MatchRepository } from './services/match-repository.js';
+import {
+  PassThroughModerationService,
+  type ModerationService,
+} from './services/moderation.js';
+import { SlidingWindowRateLimiter } from './services/rate-limiter.js';
 import { SimulationManager } from './simulation/simulator.js';
 
 export type AppContext = {
@@ -21,6 +31,10 @@ export type CreateAppOptions = {
   eventBus: EventBus;
   checkDatabase: () => Promise<DatabaseStatus>;
   corsOrigin?: string;
+  authService?: AuthService | null;
+  interactionRepo?: InteractionRepository | null;
+  moderation?: ModerationService;
+  rateLimiter?: SlidingWindowRateLimiter;
   requireAdmin?: RequestHandler;
   simulator?: SimulationManager;
   valkeyConfigured?: boolean;
@@ -32,7 +46,10 @@ export function createAppServer(options: CreateAppOptions): AppContext {
     eventBus,
     checkDatabase,
     corsOrigin = process.env.CORS_ORIGIN ?? '*',
-    requireAdmin,
+    authService = null,
+    interactionRepo = null,
+    moderation = new PassThroughModerationService(),
+    rateLimiter = new SlidingWindowRateLimiter(5, 10_000),
     valkeyConfigured = Boolean(process.env.VALKEY_URL),
   } = options;
 
@@ -73,12 +90,41 @@ export function createAppServer(options: CreateAppOptions): AppContext {
     res.json(payload);
   });
 
+  const authMiddleware = authService
+    ? createAuthMiddleware(authService)
+    : null;
+  const requireAdmin = options.requireAdmin ?? authMiddleware?.requireAdmin;
+
+  if (authService && authMiddleware) {
+    app.use(
+      '/api',
+      createAuthRouter({
+        authService,
+        requireAuth: authMiddleware.requireAuth,
+      }),
+    );
+  }
+
   const server = http.createServer(app);
   let hub: RealtimeHub | null = null;
   let simulator: SimulationManager | null = null;
 
   if (repo) {
-    simulator = options.simulator ?? new SimulationManager(repo, eventBus);
+    simulator =
+      options.simulator ??
+      new SimulationManager(repo, eventBus, {
+        onOverCompleted: interactionRepo
+          ? async (matchId, inningsNo, overNo, actualRuns) => {
+              await interactionRepo.settleOverPredictions(
+                matchId,
+                inningsNo,
+                overNo,
+                actualRuns,
+              );
+            }
+          : undefined,
+      });
+
     hub = new RealtimeHub(server, repo, eventBus, {
       onViewerConnect: (matchId, count) => {
         void simulator?.handleViewerConnect(matchId, count);
@@ -97,6 +143,22 @@ export function createAppServer(options: CreateAppOptions): AppContext {
         requireAdmin,
       }),
     );
+
+    if (interactionRepo && authMiddleware) {
+      app.use(
+        '/api',
+        createInteractionRouter({
+          matchRepo: repo,
+          interactionRepo,
+          eventBus,
+          moderation,
+          rateLimiter,
+          requireAuth: authMiddleware.requireAuth,
+          requireAdmin: authMiddleware.requireAdmin,
+          getActiveViewerCount: (matchId) => hub?.getActiveViewerCount(matchId) ?? 0,
+        }),
+      );
+    }
   } else {
     app.use('/api/matches', (_req, res) => {
       res.status(503).json({

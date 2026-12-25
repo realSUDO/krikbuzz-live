@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   ChatMessage,
+  LeaderboardEntry,
   PredictionBucket,
+  PredictionRecord,
   PublicUser,
 } from "@krikbuzz/shared";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -49,10 +51,19 @@ import {
   recomputeOversFromBalls,
 } from "@/lib/mock-match";
 import {
+  fetchChatHistory,
+  fetchCurrentUser,
+  fetchLeaderboard,
+  fetchMyPredictions,
+  logoutUser,
   mapInningsSnapshotToSummary,
   mapMatchDetailToMeta,
+  postChatMessage,
+  submitPredictionApi,
 } from "@/lib/live-match-client";
 import { useLiveMatch } from "@/lib/use-live-match";
+
+const AUTH_TOKEN_KEY = "krikbuzz_auth_token";
 
 export function MatchCentre() {
   const [desktopTab, setDesktopTab] = useState<DesktopNavTab>("match");
@@ -72,13 +83,17 @@ export function MatchCentre() {
   const [ballFilter, setBallFilter] = useState<BallFilter>("all");
 
   const [currentUser, setCurrentUser] = useState<PublicUser | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const [submittedBucket, setSubmittedBucket] =
     useState<PredictionBucket | null>(null);
+  const [myPredictions, setMyPredictions] = useState<PredictionRecord[]>([]);
+  const [liveLeaderboard, setLiveLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(
     MOCK_DATASET.chatMessages
   );
+  const [chatError, setChatError] = useState<string | null>(null);
   const [balls, setBalls] = useState<BallDetail[]>(MOCK_DATASET.balls);
   const [upcomingIdx, setUpcomingIdx] = useState(0);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
@@ -89,6 +104,95 @@ export function MatchCentre() {
     connectionOverride ??
     (isApiLive ? liveMatch.connectionState : "live");
   const displayedBalls = isApiLive ? liveMatch.liveBalls : balls;
+
+  // Restore saved bearer session on reload when API is live
+  useEffect(() => {
+    if (!isApiLive || typeof window === "undefined") return;
+    const saved = window.localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!saved) return;
+    void fetchCurrentUser(saved).then((res) => {
+      if (res.ok) {
+        setAuthToken(saved);
+        setCurrentUser(res.data.user);
+      } else {
+        window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      }
+    });
+  }, [isApiLive]);
+
+  // Fetch initial chat history & leaderboard when API is live
+  useEffect(() => {
+    if (!isApiLive) return;
+    void fetchLeaderboard(MOCK_DATASET.match.id).then((res) => {
+      if (res.ok) setLiveLeaderboard(res.data);
+    });
+    void fetchChatHistory(MOCK_DATASET.match.id, 50).then((res) => {
+      if (res.ok) setChatMessages(res.data.messages);
+    });
+  }, [isApiLive, liveMatch.leaderboardVersion]);
+
+  // Derive merged chat stream cleanly (avoids setState in effect)
+  const effectiveChatMessages = useMemo(() => {
+    if (!isApiLive || liveMatch.liveChatMessages.length === 0) {
+      return chatMessages;
+    }
+    const seen = new Set(chatMessages.map((m) => m.id));
+    const added = liveMatch.liveChatMessages.filter((m) => !seen.has(m.id));
+    return added.length > 0 ? [...chatMessages, ...added] : chatMessages;
+  }, [isApiLive, chatMessages, liveMatch.liveChatMessages]);
+
+  // Load authenticated user's predictions when signed in or after an over settles
+  useEffect(() => {
+    if (!isApiLive || !authToken) return;
+    void fetchMyPredictions(MOCK_DATASET.match.id, authToken).then((res) => {
+      if (res.ok) setMyPredictions(res.data.predictions);
+    });
+  }, [isApiLive, authToken, liveMatch.leaderboardVersion]);
+
+  const effectiveLeaderboard = isApiLive
+    ? liveLeaderboard
+    : MOCK_DATASET.leaderboard;
+
+  const effectivePredictionWindow = useMemo(() => {
+    if (!isApiLive || !liveMatch.detail?.openPredictionWindow) {
+      return MOCK_DATASET.predictionWindow;
+    }
+    const win = liveMatch.detail.openPredictionWindow;
+    const latestSettled = [...myPredictions]
+      .filter((p) => p.settledAt !== null)
+      .sort((a, b) => (b.settledAt ?? "").localeCompare(a.settledAt ?? ""))[0];
+
+    return {
+      innings: win.innings,
+      over: win.over,
+      status: (win.isOpen ? "open" : "locked") as PredictionStatus,
+      previousSettlement: latestSettled && latestSettled.actualRuns !== null && latestSettled.actualBucket !== null
+        ? {
+            over: latestSettled.over,
+            predictedBucket: latestSettled.bucket,
+            actualRuns: latestSettled.actualRuns,
+            actualBucket: latestSettled.actualBucket,
+            pointsAwarded: (latestSettled.pointsAwarded ?? 0) as 0 | 3 | 10,
+            outcome:
+              latestSettled.pointsAwarded === 10
+                ? ("exact" as const)
+                : latestSettled.pointsAwarded === 3
+                  ? ("adjacent" as const)
+                  : ("miss" as const),
+          }
+        : MOCK_DATASET.predictionWindow.previousSettlement,
+    };
+  }, [isApiLive, liveMatch.detail, myPredictions]);
+
+  const effectiveSubmittedBucket = useMemo(() => {
+    if (!isApiLive) return submittedBucket;
+    const matchPred = myPredictions.find(
+      (p) =>
+        p.innings === effectivePredictionWindow.innings &&
+        p.over === effectivePredictionWindow.over
+    );
+    return matchPred?.bucket ?? null;
+  }, [isApiLive, submittedBucket, myPredictions, effectivePredictionWindow]);
 
   const activeScore =
     displayedBalls[displayedBalls.length - 1]?.score ??
@@ -210,8 +314,22 @@ export function MatchCentre() {
     setLiveAnnouncement("Mock match state reset.");
   }
 
-  function handleSendChat(text: string) {
+  async function handleSendChat(text: string) {
     if (!currentUser) return;
+    setChatError(null);
+
+    if (isApiLive && authToken) {
+      const res = await postChatMessage(MOCK_DATASET.match.id, authToken, text);
+      if (!res.ok) {
+        setChatError(res.error);
+        return;
+      }
+      setChatMessages((prev) =>
+        prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]
+      );
+      return;
+    }
+
     const nextMsg: ChatMessage = {
       id: `chat-${Date.now()}`,
       matchId: MOCK_DATASET.match.id,
@@ -223,11 +341,41 @@ export function MatchCentre() {
     setChatMessages((prev) => [...prev, nextMsg]);
   }
 
-  function handlePredictionSubmit(bucket: PredictionBucket) {
+  async function handlePredictionSubmit(bucket: PredictionBucket) {
+    if (isApiLive && authToken) {
+      const res = await submitPredictionApi(MOCK_DATASET.match.id, authToken, {
+        innings: effectivePredictionWindow.innings,
+        over: effectivePredictionWindow.over,
+        bucket,
+      });
+      if (!res.ok) {
+        setLiveAnnouncement(res.error);
+        return;
+      }
+      setMyPredictions((prev) => [...prev, res.data]);
+      setLiveAnnouncement(
+        `Prediction ${bucket} locked for over ${effectivePredictionWindow.over}.`
+      );
+      return;
+    }
+
     setSubmittedBucket(bucket);
     setLiveAnnouncement(
       `Prediction ${bucket} locked for over ${MOCK_DATASET.predictionWindow.over}.`
     );
+  }
+
+  function handleSignOut() {
+    if (authToken) {
+      void logoutUser(authToken);
+    }
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+    setAuthToken(null);
+    setCurrentUser(null);
+    setMyPredictions([]);
+    setChatError(null);
   }
 
   function handleReconnect() {
@@ -267,7 +415,7 @@ export function MatchCentre() {
         onResetMock={handleResetMock}
         currentUser={currentUser}
         onOpenAuth={() => setAuthModalOpen(true)}
-        onSignOut={() => setCurrentUser(null)}
+        onSignOut={handleSignOut}
       />
 
       {/* Mobile-only pinned mini scoreboard on live match / detail tabs */}
@@ -374,7 +522,7 @@ export function MatchCentre() {
               <div className="grid grid-cols-12 items-start gap-5">
                 <div className="col-span-8">
                   <LeaderboardTable
-                    entries={MOCK_DATASET.leaderboard}
+                    entries={effectiveLeaderboard}
                     currentUser={currentUser}
                     viewState={viewState}
                     onRetry={() => setViewState("ready")}
@@ -382,9 +530,9 @@ export function MatchCentre() {
                 </div>
                 <aside className="col-span-4 space-y-5 lg:sticky lg:top-[72px]">
                   <PredictionPanel
-                    windowInfo={MOCK_DATASET.predictionWindow}
-                    submittedBucket={submittedBucket}
-                    onSubmit={handlePredictionSubmit}
+                    windowInfo={effectivePredictionWindow}
+                    submittedBucket={effectiveSubmittedBucket}
+                    onSubmit={(bucket) => void handlePredictionSubmit(bucket)}
                     currentUser={currentUser}
                     onRequestSignIn={() => setAuthModalOpen(true)}
                     connectionState={connectionState}
@@ -429,9 +577,9 @@ export function MatchCentre() {
                   className="col-span-4 space-y-5 lg:sticky lg:top-[72px]"
                 >
                   <PredictionPanel
-                    windowInfo={MOCK_DATASET.predictionWindow}
-                    submittedBucket={submittedBucket}
-                    onSubmit={handlePredictionSubmit}
+                    windowInfo={effectivePredictionWindow}
+                    submittedBucket={effectiveSubmittedBucket}
+                    onSubmit={(bucket) => void handlePredictionSubmit(bucket)}
                     currentUser={currentUser}
                     onRequestSignIn={() => setAuthModalOpen(true)}
                     connectionState={connectionState}
@@ -474,7 +622,7 @@ export function MatchCentre() {
                         aria-labelledby="rail-tab-leaderboard"
                       >
                         <LeaderboardTable
-                          entries={MOCK_DATASET.leaderboard}
+                          entries={effectiveLeaderboard}
                           currentUser={currentUser}
                           viewState={viewState}
                           onRetry={() => setViewState("ready")}
@@ -491,13 +639,14 @@ export function MatchCentre() {
                         aria-labelledby="rail-tab-chat"
                       >
                         <FanChat
-                          messages={chatMessages}
+                          messages={effectiveChatMessages}
                           onSendMessage={handleSendChat}
                           currentUser={currentUser}
                           onRequestSignIn={() => setAuthModalOpen(true)}
                           connectionState={connectionState}
                           viewState={viewState}
                           onRetry={() => setViewState("ready")}
+                          externalError={chatError}
                           embedded
                         />
                       </div>
@@ -562,9 +711,9 @@ export function MatchCentre() {
                 />
                 {/* One-handed prediction access inside active mobile live feed */}
                 <PredictionPanel
-                  windowInfo={MOCK_DATASET.predictionWindow}
-                  submittedBucket={submittedBucket}
-                  onSubmit={handlePredictionSubmit}
+                  windowInfo={effectivePredictionWindow}
+                  submittedBucket={effectiveSubmittedBucket}
+                  onSubmit={(bucket) => void handlePredictionSubmit(bucket)}
                   currentUser={currentUser}
                   onRequestSignIn={() => setAuthModalOpen(true)}
                   connectionState={connectionState}
@@ -616,27 +765,28 @@ export function MatchCentre() {
                   value={mobileFansSubTab}
                   onChange={setMobileFansSubTab}
                   items={[
-                    { value: "chat", label: "Fan Chat", badge: chatMessages.length },
+                    { value: "chat", label: "Fan Chat", badge: effectiveChatMessages.length },
                     {
                       value: "leaderboard",
                       label: "Leaderboard",
-                      badge: MOCK_DATASET.leaderboard.length,
+                      badge: effectiveLeaderboard.length,
                     },
                   ]}
                 />
                 {mobileFansSubTab === "chat" ? (
                   <FanChat
-                    messages={chatMessages}
+                    messages={effectiveChatMessages}
                     onSendMessage={handleSendChat}
                     currentUser={currentUser}
                     onRequestSignIn={() => setAuthModalOpen(true)}
                     connectionState={connectionState}
                     viewState={viewState}
                     onRetry={() => setViewState("ready")}
+                    externalError={chatError}
                   />
                 ) : (
                   <LeaderboardTable
-                    entries={MOCK_DATASET.leaderboard}
+                    entries={effectiveLeaderboard}
                     currentUser={currentUser}
                     viewState={viewState}
                     onRetry={() => setViewState("ready")}
@@ -663,7 +813,7 @@ export function MatchCentre() {
 
       <footer className="hidden border-t border-border bg-surface py-4 lg:block">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 text-[11px] text-foreground-subtle">
-          <span>Krikbuzz Live · Stage 3 Live Match Engine</span>
+          <span>Krikbuzz Live · Stage 4 Auth &amp; Fan Interaction</span>
           <span className="font-mono text-foreground-muted">
             {isApiLive
               ? `Live API + WS mode · seq ${lastSeq}`
@@ -678,8 +828,15 @@ export function MatchCentre() {
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         demoUser={MOCK_DATASET.demoUser}
-        onSignIn={(user) => {
+        isApiLive={isApiLive}
+        onSignIn={(user, token) => {
           setCurrentUser(user);
+          if (token) {
+            setAuthToken(token);
+            if (typeof window !== "undefined") {
+              window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+            }
+          }
           setLiveAnnouncement(`Signed in as ${user.name}.`);
         }}
       />

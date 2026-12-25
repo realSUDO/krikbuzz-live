@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import type { PlayerRole, SimulationMode } from '@krikbuzz/shared';
+import { ensureSeededAdminUser } from '../auth/service.js';
 import { closeDatabasePool, db } from './index.js';
 import {
   innings,
@@ -156,6 +157,12 @@ export async function seedDemoMatch(): Promise<void> {
       })
       .onConflictDoNothing({ target: simulationControls.matchId });
   });
+
+  const adminEmail = process.env.ADMIN_EMAIL?.trim();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (adminEmail && adminPassword) {
+    await ensureSeededAdminUser(db, adminEmail, adminPassword);
+  }
 }
 
 // Run when invoked directly via `pnpm --filter @krikbuzz/api db:seed`

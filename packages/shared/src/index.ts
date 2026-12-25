@@ -244,6 +244,43 @@ export type PredictionInput = {
   bucket: PredictionBucket;
 };
 
+export type PredictionRecord = {
+  id: string;
+  matchId: string;
+  innings: number;
+  over: number;
+  bucket: PredictionBucket;
+  actualRuns: number | null;
+  actualBucket: PredictionBucket | null;
+  pointsAwarded: number | null;
+  settledAt: string | null;
+  createdAt: string;
+};
+
+export type PredictionsMeResponse = {
+  matchId: string;
+  predictions: PredictionRecord[];
+};
+
+export type ChatHistoryResponse = {
+  matchId: string;
+  messages: ChatMessage[];
+};
+
+export type AdminMatchStatusResponse = {
+  matchId: string;
+  simulation: SimulationStatus;
+  uptimeSeconds: number | null;
+  ai: {
+    queued: number;
+    completed: number;
+    failed: number;
+    inputTokens: number;
+    outputTokens: number;
+    estimatedCostUsd: number;
+  };
+};
+
 export type LeaderboardEntry = {
   rank: number;
   userId: string;
