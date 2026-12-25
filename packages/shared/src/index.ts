@@ -14,6 +14,7 @@ export type ApiError = {
 export type HealthResponse = {
   status: 'ok' | 'degraded';
   database?: 'connected' | 'unconfigured' | 'disconnected';
+  valkey?: 'connected' | 'unconfigured' | 'disconnected';
 };
 
 // Auth & Roles (M1)
@@ -33,6 +34,8 @@ export type AuthResponse = {
 
 // Match & Cricket Domain (M2)
 export type MatchStatus = 'scheduled' | 'live' | 'innings_break' | 'completed';
+export type InningsStatus = 'pending' | 'in_progress' | 'completed';
+export type PlayerRole = 'batter' | 'bowler' | 'all_rounder' | 'keeper';
 export type SimulationMode = 'AUTO' | 'ALWAYS' | 'MANUAL';
 export type ExtraType = 'none' | 'wide' | 'no_ball' | 'bye' | 'leg_bye';
 export type WicketType =
@@ -43,11 +46,82 @@ export type WicketType =
   | 'run_out'
   | 'hit_wicket';
 
+export type TeamSummary = {
+  code: string;
+  name: string;
+};
+
 export type ScoreSnapshot = {
   runs: number;
   wickets: number;
   overs: string;
   runRate: number;
+};
+
+export type ExtrasBreakdown = {
+  total: number;
+  wide: number;
+  noBall: number;
+  bye: number;
+  legBye: number;
+};
+
+export type PlayerRecord = {
+  id: string;
+  matchId: string;
+  teamCode: string;
+  name: string;
+  role: PlayerRole;
+  battingOrder: number;
+};
+
+export type BatterStats = {
+  playerId: string;
+  name: string;
+  teamCode: string;
+  battingOrder: number;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  strikeRate: number;
+  isOut: boolean;
+  dismissal: string;
+  isStriker: boolean;
+  isNonStriker: boolean;
+};
+
+export type BowlerStats = {
+  playerId: string;
+  name: string;
+  teamCode: string;
+  legalBalls: number;
+  overs: string;
+  maidens: number;
+  runsConceded: number;
+  wickets: number;
+  dots: number;
+  economy: number;
+  isCurrent: boolean;
+};
+
+export type OverSummary = {
+  innings: number;
+  over: number;
+  bowlerId: string;
+  bowlerName: string;
+  totalRuns: number;
+  wickets: number;
+  legalBalls: number;
+  isComplete: boolean;
+  balls: Array<{
+    seq: number;
+    label: string;
+    isLegal: boolean;
+    isWicket: boolean;
+    batterRuns: number;
+    extraType: ExtraType;
+  }>;
 };
 
 export type BallEvent = {
@@ -68,6 +142,75 @@ export type BallEvent = {
   score: ScoreSnapshot;
   commentary: string | null;
   createdAt: string;
+  strikerId?: string;
+  nonStrikerId?: string;
+  bowlerId?: string;
+  dismissedPlayerId?: string | null;
+  strikerName?: string;
+  bowlerName?: string;
+};
+
+export type BallsReplayResponse = {
+  matchId: string;
+  since: number;
+  balls: BallEvent[];
+};
+
+export type InningsSnapshot = {
+  id: string;
+  number: number;
+  battingTeam: TeamSummary;
+  bowlingTeam: TeamSummary;
+  status: InningsStatus;
+  score: ScoreSnapshot;
+  legalBalls: number;
+  extras: ExtrasBreakdown;
+  batters: BatterStats[];
+  bowlers: BowlerStats[];
+  recentOvers: OverSummary[];
+};
+
+export type MatchSummary = {
+  id: string;
+  title: string;
+  teamA: TeamSummary;
+  teamB: TeamSummary;
+  format: string;
+  maxOvers: number;
+  status: MatchStatus;
+  currentInnings: number;
+  lastSeq: number;
+  target: number | null;
+  resultSummary: string | null;
+  score: ScoreSnapshot | null;
+  requiredRunRate: number | null;
+  activeViewers: number;
+  updatedAt: string;
+};
+
+export type MatchListResponse = {
+  matches: MatchSummary[];
+};
+
+export type MatchDetailResponse = {
+  match: MatchSummary;
+  innings: InningsSnapshot[];
+  currentInnings: InningsSnapshot | null;
+  recentBalls: BallEvent[];
+  simulation: SimulationStatus;
+  openPredictionWindow: {
+    innings: number;
+    over: number;
+    isOpen: boolean;
+  } | null;
+};
+
+export type ScorecardResponse = {
+  matchId: string;
+  status: MatchStatus;
+  target: number | null;
+  resultSummary: string | null;
+  innings: InningsSnapshot[];
 };
 
 export type CommentaryEvent = {
@@ -124,6 +267,8 @@ export type MatchStatusEvent = {
   matchId: string;
   status: MatchStatus;
   currentInnings: number;
+  target?: number | null;
+  resultSummary?: string | null;
 };
 
 export type RealtimeEvent =
@@ -147,4 +292,18 @@ export type SimulateRequest = {
   action: 'start' | 'stop' | 'set_mode';
   mode?: SimulationMode;
   intervalMs?: number;
+};
+
+export type SimulationStatus = {
+  matchId: string;
+  mode: SimulationMode;
+  isRunning: boolean;
+  intervalMs: number;
+  leaseOwner: string | null;
+  leaseExpiresAt: string | null;
+  startedAt: string | null;
+  lastViewerAt: string | null;
+  lastSeq: number;
+  activeViewers: number;
+  lastError: string | null;
 };

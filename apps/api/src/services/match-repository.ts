@@ -1,0 +1,827 @@
+import { and, asc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import type {
+  BallEvent,
+  ExtraType,
+  InningsSnapshot,
+  InningsStatus,
+  MatchDetailResponse,
+  MatchStatus,
+  MatchSummary,
+  PlayerRecord,
+  PlayerRole,
+  ScorecardResponse,
+  SimulationMode,
+  SimulationStatus,
+  WicketType,
+} from '@krikbuzz/shared';
+import type { db as drizzleDb } from '../db/index.js';
+import {
+  deliveries,
+  innings,
+  matches,
+  players,
+  simulationControls,
+} from '../db/schema/index.js';
+import {
+  applyDelivery,
+  buildScoreSnapshot,
+  calculateRequiredRunRate,
+  computeBatterStats,
+  computeBowlerStats,
+  computeRecentOvers,
+  deriveActiveCrease,
+  getBowlingRotation,
+  getPredictionBucket,
+  type DeliveryOutcome,
+  type PersistedDeliveryLike,
+} from '../domain/cricket.js';
+
+export type SimulationControlRow = {
+  matchId: string;
+  mode: SimulationMode;
+  isRunning: boolean;
+  intervalMs: number;
+  leaseOwner: string | null;
+  leaseExpiresAt: Date | null;
+  startedAt: Date | null;
+  lastViewerAt: Date | null;
+  lastError: string | null;
+  updatedAt: Date;
+};
+
+export type CommitDeliveryResult = {
+  ball: BallEvent;
+  matchStatus: MatchStatus;
+  currentInnings: 1 | 2;
+  target: number | null;
+  resultSummary: string | null;
+  statusChanged: boolean;
+  overCompleted: boolean;
+  completedOver: {
+    innings: 1 | 2;
+    over: number;
+    actualRuns: number;
+    actualBucket: ReturnType<typeof getPredictionBucket>;
+  } | null;
+  inningsEnded: boolean;
+  matchEnded: boolean;
+};
+
+export interface MatchRepository {
+  matchExists(matchId: string): Promise<boolean>;
+  listMatches(activeViewersOf: (matchId: string) => number): Promise<MatchSummary[]>;
+  getMatchDetail(
+    matchId: string,
+    activeViewers: number,
+  ): Promise<MatchDetailResponse | null>;
+  getScorecard(matchId: string): Promise<ScorecardResponse | null>;
+  getBallsSince(matchId: string, since: number): Promise<BallEvent[] | null>;
+  getSimulationControl(matchId: string): Promise<SimulationControlRow | null>;
+  listAllSimulationControls(): Promise<SimulationControlRow[]>;
+  acquireLease(
+    matchId: string,
+    ownerId: string,
+    leaseTtlMs: number,
+    options?: { mode?: SimulationMode; intervalMs?: number },
+  ): Promise<SimulationControlRow | null>;
+  renewLease(
+    matchId: string,
+    ownerId: string,
+    leaseTtlMs: number,
+  ): Promise<boolean>;
+  releaseLease(
+    matchId: string,
+    ownerId: string,
+    options?: { lastError?: string | null; force?: boolean },
+  ): Promise<SimulationControlRow | null>;
+  updateSimulationSettings(
+    matchId: string,
+    settings: { mode?: SimulationMode; intervalMs?: number },
+  ): Promise<SimulationControlRow | null>;
+  recordViewerActivity(matchId: string, at?: Date): Promise<void>;
+  commitNextDelivery(
+    matchId: string,
+    ownerId: string,
+    outcome: DeliveryOutcome,
+  ): Promise<CommitDeliveryResult | null>;
+}
+
+function toPlayerRecord(row: typeof players.$inferSelect): PlayerRecord {
+  return {
+    id: row.id,
+    matchId: row.matchId,
+    teamCode: row.teamCode,
+    name: row.name,
+    role: row.role as PlayerRole,
+    battingOrder: row.battingOrder,
+  };
+}
+
+function toPersistedDelivery(
+  row: typeof deliveries.$inferSelect,
+): PersistedDeliveryLike {
+  return {
+    ...row,
+    extraType: row.extraType as ExtraType,
+    wicketType: (row.wicketType ?? null) as WicketType | null,
+  };
+}
+
+export function toBallEvent(
+  row: PersistedDeliveryLike,
+  playersById: Map<string, PlayerRecord>,
+): BallEvent {
+  return {
+    type: 'ball',
+    seq: row.seq,
+    matchId: row.matchId,
+    innings: row.inningsNumber,
+    over: row.overNumber,
+    ballInOver: row.ballInOver,
+    isLegal: row.isLegal,
+    batterRuns: row.batterRuns,
+    extraType: row.extraType,
+    extraRuns: row.extraRuns,
+    totalRuns: row.totalRuns,
+    isWicket: row.isWicket,
+    wicketType: row.wicketType,
+    displayLabel: row.displayLabel,
+    score: buildScoreSnapshot(
+      row.snapshotRuns,
+      row.snapshotWickets,
+      row.snapshotLegalBalls,
+    ),
+    commentary: null,
+    createdAt: row.createdAt.toISOString(),
+    strikerId: row.strikerId,
+    nonStrikerId: row.nonStrikerId,
+    bowlerId: row.bowlerId,
+    dismissedPlayerId: row.dismissedPlayerId,
+    strikerName: playersById.get(row.strikerId)?.name,
+    bowlerName: playersById.get(row.bowlerId)?.name,
+  };
+}
+
+function toSimulationStatus(
+  ctrl: SimulationControlRow | null,
+  matchId: string,
+  lastSeq: number,
+  activeViewers: number,
+): SimulationStatus {
+  return {
+    matchId,
+    mode: ctrl?.mode ?? 'MANUAL',
+    isRunning: ctrl?.isRunning ?? false,
+    intervalMs: ctrl?.intervalMs ?? 2500,
+    leaseOwner: ctrl?.leaseOwner ?? null,
+    leaseExpiresAt: ctrl?.leaseExpiresAt?.toISOString() ?? null,
+    startedAt: ctrl?.startedAt?.toISOString() ?? null,
+    lastViewerAt: ctrl?.lastViewerAt?.toISOString() ?? null,
+    lastSeq,
+    activeViewers,
+    lastError: ctrl?.lastError ?? null,
+  };
+}
+
+function toControlRow(
+  row: typeof simulationControls.$inferSelect,
+): SimulationControlRow {
+  return {
+    matchId: row.matchId,
+    mode: row.mode as SimulationMode,
+    isRunning: row.isRunning,
+    intervalMs: row.intervalMs,
+    leaseOwner: row.leaseOwner,
+    leaseExpiresAt: row.leaseExpiresAt,
+    startedAt: row.startedAt,
+    lastViewerAt: row.lastViewerAt,
+    lastError: row.lastError,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function buildInningsSnapshot(
+  matchRow: typeof matches.$inferSelect,
+  innRow: typeof innings.$inferSelect,
+  matchPlayers: PlayerRecord[],
+  innDeliveries: PersistedDeliveryLike[],
+  playersById: Map<string, PlayerRecord>,
+): InningsSnapshot {
+  const battingTeam =
+    innRow.battingTeamCode === matchRow.teamACode
+      ? { code: matchRow.teamACode, name: matchRow.teamAName }
+      : { code: matchRow.teamBCode, name: matchRow.teamBName };
+  const bowlingTeam =
+    innRow.bowlingTeamCode === matchRow.teamACode
+      ? { code: matchRow.teamACode, name: matchRow.teamAName }
+      : { code: matchRow.teamBCode, name: matchRow.teamBName };
+
+  const battingPlayers = matchPlayers.filter(
+    (p) => p.teamCode === innRow.battingTeamCode,
+  );
+  const bowlingPlayers = matchPlayers.filter(
+    (p) => p.teamCode === innRow.bowlingTeamCode,
+  );
+
+  const crease = deriveActiveCrease(battingPlayers, bowlingPlayers, innDeliveries);
+  const completed = innRow.status === 'completed';
+
+  return {
+    id: innRow.id,
+    number: innRow.number,
+    battingTeam,
+    bowlingTeam,
+    status: innRow.status as InningsStatus,
+    score: buildScoreSnapshot(innRow.totalRuns, innRow.wickets, innRow.legalBalls),
+    legalBalls: innRow.legalBalls,
+    extras: {
+      total:
+        innRow.extrasWide +
+        innRow.extrasNoBall +
+        innRow.extrasBye +
+        innRow.extrasLegBye,
+      wide: innRow.extrasWide,
+      noBall: innRow.extrasNoBall,
+      bye: innRow.extrasBye,
+      legBye: innRow.extrasLegBye,
+    },
+    batters: computeBatterStats(
+      battingPlayers,
+      innDeliveries,
+      playersById,
+      crease.strikerId,
+      crease.nonStrikerId,
+      completed,
+    ),
+    bowlers: computeBowlerStats(
+      innDeliveries,
+      playersById,
+      crease.bowlerId,
+      completed,
+    ),
+    recentOvers: computeRecentOvers(innDeliveries, playersById, completed),
+  };
+}
+
+type DbClient = NonNullable<typeof drizzleDb>;
+
+export class PostgresMatchRepository implements MatchRepository {
+  constructor(private readonly db: DbClient) {}
+
+  async matchExists(matchId: string): Promise<boolean> {
+    const rows = await this.db
+      .select({ id: matches.id })
+      .from(matches)
+      .where(eq(matches.id, matchId))
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  async listMatches(
+    activeViewersOf: (matchId: string) => number,
+  ): Promise<MatchSummary[]> {
+    const matchRows = await this.db.select().from(matches);
+    const inningsRows = await this.db
+      .select()
+      .from(innings)
+      .orderBy(asc(innings.number));
+
+    const inningsByMatch = new Map<string, (typeof innings.$inferSelect)[]>();
+    for (const inn of inningsRows) {
+      const list = inningsByMatch.get(inn.matchId) ?? [];
+      list.push(inn);
+      inningsByMatch.set(inn.matchId, list);
+    }
+
+    return matchRows.map((m) => {
+      const mInnings = inningsByMatch.get(m.id) ?? [];
+      const current = mInnings.find((i) => i.number === m.currentInnings) ?? null;
+      const score = current
+        ? buildScoreSnapshot(current.totalRuns, current.wickets, current.legalBalls)
+        : null;
+      const rrr =
+        current && m.currentInnings === 2
+          ? calculateRequiredRunRate(
+              m.target,
+              current.totalRuns,
+              current.legalBalls,
+              m.maxOvers,
+            )
+          : null;
+
+      return {
+        id: m.id,
+        title: m.title,
+        teamA: { code: m.teamACode, name: m.teamAName },
+        teamB: { code: m.teamBCode, name: m.teamBName },
+        format: m.format,
+        maxOvers: m.maxOvers,
+        status: m.status as MatchStatus,
+        currentInnings: m.currentInnings,
+        lastSeq: m.lastSeq,
+        target: m.target,
+        resultSummary: m.resultSummary,
+        score,
+        requiredRunRate: rrr,
+        activeViewers: activeViewersOf(m.id),
+        updatedAt: m.updatedAt.toISOString(),
+      };
+    });
+  }
+
+  async getMatchDetail(
+    matchId: string,
+    activeViewers: number,
+  ): Promise<MatchDetailResponse | null> {
+    const [matchRow] = await this.db
+      .select()
+      .from(matches)
+      .where(eq(matches.id, matchId))
+      .limit(1);
+    if (!matchRow) return null;
+
+    const [inningsRows, playerRows, deliveryRows, controlRows] = await Promise.all([
+      this.db
+        .select()
+        .from(innings)
+        .where(eq(innings.matchId, matchId))
+        .orderBy(asc(innings.number)),
+      this.db
+        .select()
+        .from(players)
+        .where(eq(players.matchId, matchId))
+        .orderBy(asc(players.battingOrder)),
+      this.db
+        .select()
+        .from(deliveries)
+        .where(eq(deliveries.matchId, matchId))
+        .orderBy(asc(deliveries.seq)),
+      this.db
+        .select()
+        .from(simulationControls)
+        .where(eq(simulationControls.matchId, matchId))
+        .limit(1),
+    ]);
+
+    const playerRecords = playerRows.map(toPlayerRecord);
+    const playersById = new Map(playerRecords.map((p) => [p.id, p]));
+    const parsedDeliveries = deliveryRows.map(toPersistedDelivery);
+
+    const snapshots = inningsRows.map((innRow) =>
+      buildInningsSnapshot(
+        matchRow,
+        innRow,
+        playerRecords,
+        parsedDeliveries.filter((d) => d.inningsId === innRow.id),
+        playersById,
+      ),
+    );
+
+    const currentInnings =
+      snapshots.find((s) => s.number === matchRow.currentInnings) ?? null;
+
+    const rrr =
+      currentInnings && matchRow.currentInnings === 2
+        ? calculateRequiredRunRate(
+            matchRow.target,
+            currentInnings.score.runs,
+            currentInnings.legalBalls,
+            matchRow.maxOvers,
+          )
+        : null;
+
+    const ctrl = controlRows[0] ? toControlRow(controlRows[0]) : null;
+    const recentBalls = parsedDeliveries
+      .slice(-48)
+      .map((d) => toBallEvent(d, playersById));
+
+    let openPredictionWindow: MatchDetailResponse['openPredictionWindow'] = null;
+    if (matchRow.status !== 'completed' && currentInnings) {
+      const nextOver = Math.floor(currentInnings.legalBalls / 6) + 2;
+      if (nextOver <= matchRow.maxOvers) {
+        const hasDelivery = parsedDeliveries.some(
+          (d) =>
+            d.inningsNumber === currentInnings.number && d.overNumber === nextOver,
+        );
+        openPredictionWindow = {
+          innings: currentInnings.number,
+          over: nextOver,
+          isOpen: !hasDelivery,
+        };
+      }
+    }
+
+    return {
+      match: {
+        id: matchRow.id,
+        title: matchRow.title,
+        teamA: { code: matchRow.teamACode, name: matchRow.teamAName },
+        teamB: { code: matchRow.teamBCode, name: matchRow.teamBName },
+        format: matchRow.format,
+        maxOvers: matchRow.maxOvers,
+        status: matchRow.status as MatchStatus,
+        currentInnings: matchRow.currentInnings,
+        lastSeq: matchRow.lastSeq,
+        target: matchRow.target,
+        resultSummary: matchRow.resultSummary,
+        score: currentInnings?.score ?? null,
+        requiredRunRate: rrr,
+        activeViewers,
+        updatedAt: matchRow.updatedAt.toISOString(),
+      },
+      innings: snapshots,
+      currentInnings,
+      recentBalls,
+      simulation: toSimulationStatus(ctrl, matchId, matchRow.lastSeq, activeViewers),
+      openPredictionWindow,
+    };
+  }
+
+  async getScorecard(matchId: string): Promise<ScorecardResponse | null> {
+    const detail = await this.getMatchDetail(matchId, 0);
+    if (!detail) return null;
+    return {
+      matchId: detail.match.id,
+      status: detail.match.status,
+      target: detail.match.target,
+      resultSummary: detail.match.resultSummary,
+      innings: detail.innings,
+    };
+  }
+
+  async getBallsSince(matchId: string, since: number): Promise<BallEvent[] | null> {
+    const exists = await this.matchExists(matchId);
+    if (!exists) return null;
+
+    const [playerRows, deliveryRows] = await Promise.all([
+      this.db.select().from(players).where(eq(players.matchId, matchId)),
+      this.db
+        .select()
+        .from(deliveries)
+        .where(and(eq(deliveries.matchId, matchId), gt(deliveries.seq, since)))
+        .orderBy(asc(deliveries.seq)),
+    ]);
+
+    const playersById = new Map(playerRows.map((p) => [p.id, toPlayerRecord(p)]));
+    return deliveryRows.map((row) =>
+      toBallEvent(toPersistedDelivery(row), playersById),
+    );
+  }
+
+  async getSimulationControl(
+    matchId: string,
+  ): Promise<SimulationControlRow | null> {
+    const [row] = await this.db
+      .select()
+      .from(simulationControls)
+      .where(eq(simulationControls.matchId, matchId))
+      .limit(1);
+    return row ? toControlRow(row) : null;
+  }
+
+  async listAllSimulationControls(): Promise<SimulationControlRow[]> {
+    const rows = await this.db.select().from(simulationControls);
+    return rows.map(toControlRow);
+  }
+
+  async acquireLease(
+    matchId: string,
+    ownerId: string,
+    leaseTtlMs: number,
+    options?: { mode?: SimulationMode; intervalMs?: number },
+  ): Promise<SimulationControlRow | null> {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + leaseTtlMs);
+
+    const setPayload: Partial<typeof simulationControls.$inferInsert> = {
+      leaseOwner: ownerId,
+      leaseExpiresAt: expiresAt,
+      isRunning: true,
+      startedAt: sql`COALESCE(${simulationControls.startedAt}, ${now})` as unknown as Date,
+      lastError: null,
+      updatedAt: now,
+    };
+
+    if (options?.mode) {
+      setPayload.mode = options.mode;
+    }
+    if (options?.intervalMs !== undefined) {
+      setPayload.intervalMs = options.intervalMs;
+    }
+
+    const updated = await this.db
+      .update(simulationControls)
+      .set(setPayload)
+      .where(
+        and(
+          eq(simulationControls.matchId, matchId),
+          or(
+            isNull(simulationControls.leaseOwner),
+            eq(simulationControls.leaseOwner, ownerId),
+            lt(simulationControls.leaseExpiresAt, now),
+          ),
+        ),
+      )
+      .returning();
+
+    return updated[0] ? toControlRow(updated[0]) : null;
+  }
+
+  async renewLease(
+    matchId: string,
+    ownerId: string,
+    leaseTtlMs: number,
+  ): Promise<boolean> {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + leaseTtlMs);
+
+    const updated = await this.db
+      .update(simulationControls)
+      .set({ leaseExpiresAt: expiresAt, updatedAt: now })
+      .where(
+        and(
+          eq(simulationControls.matchId, matchId),
+          eq(simulationControls.leaseOwner, ownerId),
+        ),
+      )
+      .returning({ matchId: simulationControls.matchId });
+
+    return updated.length > 0;
+  }
+
+  async releaseLease(
+    matchId: string,
+    ownerId: string,
+    options?: { lastError?: string | null; force?: boolean },
+  ): Promise<SimulationControlRow | null> {
+    const now = new Date();
+    const condition = options?.force
+      ? eq(simulationControls.matchId, matchId)
+      : and(
+          eq(simulationControls.matchId, matchId),
+          or(
+            isNull(simulationControls.leaseOwner),
+            eq(simulationControls.leaseOwner, ownerId),
+          ),
+        );
+
+    const updated = await this.db
+      .update(simulationControls)
+      .set({
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        isRunning: false,
+        startedAt: null,
+        lastError: options?.lastError ?? null,
+        updatedAt: now,
+      })
+      .where(condition)
+      .returning();
+
+    return updated[0] ? toControlRow(updated[0]) : null;
+  }
+
+  async updateSimulationSettings(
+    matchId: string,
+    settings: { mode?: SimulationMode; intervalMs?: number },
+  ): Promise<SimulationControlRow | null> {
+    const payload: Partial<typeof simulationControls.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+    if (settings.mode) payload.mode = settings.mode;
+    if (settings.intervalMs !== undefined) payload.intervalMs = settings.intervalMs;
+
+    const updated = await this.db
+      .update(simulationControls)
+      .set(payload)
+      .where(eq(simulationControls.matchId, matchId))
+      .returning();
+
+    return updated[0] ? toControlRow(updated[0]) : null;
+  }
+
+  async recordViewerActivity(matchId: string, at: Date = new Date()): Promise<void> {
+    await this.db
+      .update(simulationControls)
+      .set({ lastViewerAt: at, updatedAt: at })
+      .where(eq(simulationControls.matchId, matchId));
+  }
+
+  async commitNextDelivery(
+    matchId: string,
+    ownerId: string,
+    outcome: DeliveryOutcome,
+  ): Promise<CommitDeliveryResult | null> {
+    return this.db.transaction(async (tx) => {
+      // Lock the simulation control row and verify lease ownership inside the transaction
+      const [ctrl] = await tx
+        .select()
+        .from(simulationControls)
+        .where(eq(simulationControls.matchId, matchId))
+        .for('update');
+
+      if (!ctrl || ctrl.leaseOwner !== ownerId || !ctrl.isRunning) {
+        return null;
+      }
+
+      const [matchRow] = await tx
+        .select()
+        .from(matches)
+        .where(eq(matches.id, matchId))
+        .for('update');
+
+      if (!matchRow || matchRow.status === 'completed') {
+        return null;
+      }
+
+      const activeInningsNumber = (matchRow.currentInnings === 2 ? 2 : 1) as 1 | 2;
+      const [innRow] = await tx
+        .select()
+        .from(innings)
+        .where(
+          and(
+            eq(innings.matchId, matchId),
+            eq(innings.number, activeInningsNumber),
+          ),
+        )
+        .for('update');
+
+      if (!innRow || innRow.status === 'completed') {
+        return null;
+      }
+
+      const playerRows = await tx
+        .select()
+        .from(players)
+        .where(eq(players.matchId, matchId))
+        .orderBy(asc(players.battingOrder));
+
+      const playerRecords = playerRows.map(toPlayerRecord);
+      const playersById = new Map(playerRecords.map((p) => [p.id, p]));
+      const battingPlayers = playerRecords.filter(
+        (p) => p.teamCode === innRow.battingTeamCode,
+      );
+      const bowlingPlayers = playerRecords.filter(
+        (p) => p.teamCode === innRow.bowlingTeamCode,
+      );
+
+      const innDeliveryRows = await tx
+        .select()
+        .from(deliveries)
+        .where(eq(deliveries.inningsId, innRow.id))
+        .orderBy(asc(deliveries.seq));
+
+      const parsedInnDeliveries = innDeliveryRows.map(toPersistedDelivery);
+      const crease = deriveActiveCrease(
+        battingPlayers,
+        bowlingPlayers,
+        parsedInnDeliveries,
+      );
+
+      const currentOverNumber = Math.floor(innRow.legalBalls / 6) + 1;
+      const existingRunsInOver = parsedInnDeliveries
+        .filter((d) => d.overNumber === currentOverNumber)
+        .reduce((sum, d) => sum + d.totalRuns, 0);
+
+      const nextSeq = matchRow.lastSeq + 1;
+      const applied = applyDelivery(
+        {
+          number: activeInningsNumber,
+          battingTeamCode: innRow.battingTeamCode,
+          bowlingTeamCode: innRow.bowlingTeamCode,
+          totalRuns: innRow.totalRuns,
+          wickets: innRow.wickets,
+          legalBalls: innRow.legalBalls,
+          extrasWide: innRow.extrasWide,
+          extrasNoBall: innRow.extrasNoBall,
+          extrasBye: innRow.extrasBye,
+          extrasLegBye: innRow.extrasLegBye,
+          maxOvers: matchRow.maxOvers,
+          target: matchRow.target,
+          strikerId: crease.strikerId,
+          nonStrikerId: crease.nonStrikerId,
+          bowlerId: crease.bowlerId,
+          lastBowlerId: crease.lastBowlerId,
+          battingOrder: battingPlayers
+            .sort((a, b) => a.battingOrder - b.battingOrder)
+            .map((p) => p.id),
+          bowlingRotation: getBowlingRotation(bowlingPlayers),
+          dismissedIds: crease.dismissedIds,
+        },
+        nextSeq,
+        outcome,
+        existingRunsInOver,
+      );
+
+      const now = new Date();
+      const [inserted] = await tx
+        .insert(deliveries)
+        .values({
+          id: `${matchId}:${applied.seq}`,
+          matchId,
+          inningsId: innRow.id,
+          seq: applied.seq,
+          inningsNumber: applied.inningsNumber,
+          overNumber: applied.overNumber,
+          ballInOver: applied.ballInOver,
+          isLegal: applied.isLegal,
+          strikerId: applied.strikerId,
+          nonStrikerId: applied.nonStrikerId,
+          bowlerId: applied.bowlerId,
+          batterRuns: applied.batterRuns,
+          extraType: applied.extraType,
+          extraRuns: applied.extraRuns,
+          totalRuns: applied.totalRuns,
+          isWicket: applied.isWicket,
+          wicketType: applied.wicketType,
+          dismissedPlayerId: applied.dismissedPlayerId,
+          displayLabel: applied.displayLabel,
+          snapshotRuns: applied.snapshotRuns,
+          snapshotWickets: applied.snapshotWickets,
+          snapshotLegalBalls: applied.snapshotLegalBalls,
+          createdAt: now,
+        })
+        .returning();
+
+      if (!inserted) {
+        throw new Error('Failed to persist delivery');
+      }
+
+      await tx
+        .update(innings)
+        .set({
+          totalRuns: applied.snapshotRuns,
+          wickets: applied.snapshotWickets,
+          legalBalls: applied.snapshotLegalBalls,
+          extrasWide: innRow.extrasWide + applied.extrasWideDelta,
+          extrasNoBall: innRow.extrasNoBall + applied.extrasNoBallDelta,
+          extrasBye: innRow.extrasBye + applied.extrasByeDelta,
+          extrasLegBye: innRow.extrasLegBye + applied.extrasLegByeDelta,
+          status: applied.inningsEnded ? 'completed' : 'in_progress',
+        })
+        .where(eq(innings.id, innRow.id));
+
+      let nextMatchStatus: MatchStatus = 'live';
+      let nextCurrentInnings: 1 | 2 = activeInningsNumber;
+      let nextTarget = matchRow.target;
+      let nextResultSummary = matchRow.resultSummary;
+
+      if (applied.matchEnded) {
+        nextMatchStatus = 'completed';
+        nextResultSummary = applied.resultSummary;
+      } else if (activeInningsNumber === 1 && applied.inningsEnded) {
+        // Transition to innings 2 atomically so seq stays monotonic and continuous
+        nextMatchStatus = 'innings_break';
+        nextCurrentInnings = 2;
+        nextTarget = applied.targetSet;
+        await tx
+          .update(innings)
+          .set({ status: 'in_progress' })
+          .where(and(eq(innings.matchId, matchId), eq(innings.number, 2)));
+      }
+
+      const statusChanged =
+        nextMatchStatus !== matchRow.status ||
+        nextCurrentInnings !== matchRow.currentInnings;
+
+      await tx
+        .update(matches)
+        .set({
+          status: nextMatchStatus,
+          currentInnings: nextCurrentInnings,
+          lastSeq: applied.seq,
+          target: nextTarget,
+          resultSummary: nextResultSummary,
+          updatedAt: now,
+        })
+        .where(eq(matches.id, matchId));
+
+      const shouldReportPartialOver =
+        applied.inningsEnded && !applied.overCompleted;
+      const overRuns = shouldReportPartialOver
+        ? existingRunsInOver + applied.totalRuns
+        : applied.completedOverRuns;
+
+      return {
+        ball: toBallEvent(toPersistedDelivery(inserted), playersById),
+        matchStatus: nextMatchStatus,
+        currentInnings: nextCurrentInnings,
+        target: nextTarget,
+        resultSummary: nextResultSummary,
+        statusChanged,
+        overCompleted: applied.overCompleted || shouldReportPartialOver,
+        completedOver:
+          overRuns !== null
+            ? {
+                innings: applied.inningsNumber,
+                over: applied.overNumber,
+                actualRuns: overRuns,
+                actualBucket: getPredictionBucket(overRuns),
+              }
+            : null,
+        inningsEnded: applied.inningsEnded,
+        matchEnded: applied.matchEnded,
+      };
+    });
+  }
+}

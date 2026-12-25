@@ -53,7 +53,11 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
     }
   });
 
-  it('wires zero backend API calls or unsafe HTML injection in apps/web source', () => {
+  it('isolates live API/WebSocket calls to lib/ and prevents unsafe HTML injection', () => {
+    const allowedNetworkFiles = new Set([
+      join(WEB_DIR, 'lib/live-match-client.ts'),
+      join(WEB_DIR, 'lib/use-live-match.ts'),
+    ]);
     const files = [
       ...collectSourceFiles(join(WEB_DIR, 'app')),
       ...collectSourceFiles(join(WEB_DIR, 'components')),
@@ -62,8 +66,10 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
 
     for (const file of files) {
       const content = readFileSync(file, 'utf8');
-      expect(content, `Unexpected fetch() in ${file}`).not.toMatch(/\bfetch\s*\(/);
-      expect(content, `Unexpected WebSocket in ${file}`).not.toMatch(/new\s+WebSocket\s*\(/);
+      if (!allowedNetworkFiles.has(file)) {
+        expect(content, `Unexpected fetch() outside lib client in ${file}`).not.toMatch(/\bfetch\s*\(/);
+        expect(content, `Unexpected WebSocket outside live hook in ${file}`).not.toMatch(/new\s+WebSocket\s*\(/);
+      }
       expect(content, `Unexpected EventSource in ${file}`).not.toMatch(/\bEventSource\b/);
       expect(content, `Unsafe dangerouslySetInnerHTML in ${file}`).not.toMatch(
         /dangerouslySetInnerHTML/,

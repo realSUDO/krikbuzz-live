@@ -1,37 +1,56 @@
 import 'dotenv/config';
-import express from 'express';
-import type { HealthResponse } from '@krikbuzz/shared';
-import { checkDatabaseConnection, closeDatabasePool } from './db/index.js';
+import {
+  checkDatabaseConnection,
+  closeDatabasePool,
+  db,
+} from './db/index.js';
+import { createEventBus } from './realtime/pubsub.js';
+import { createAppServer } from './server.js';
+import { PostgresMatchRepository } from './services/match-repository.js';
 
-const app = express();
 const port = Number(process.env.PORT ?? 3001);
+const valkeyUrl = process.env.VALKEY_URL;
 
-app.use(express.json());
+async function main(): Promise<void> {
+  const eventBus = await createEventBus(valkeyUrl);
+  const repo = db ? new PostgresMatchRepository(db) : null;
 
-app.get('/api/health', async (_req, res) => {
-  const database = await checkDatabaseConnection();
-  const payload: HealthResponse = {
-    status: 'ok',
-    database,
-  };
-  res.json(payload);
-});
+  const ctx = createAppServer({
+    repo,
+    eventBus,
+    checkDatabase: checkDatabaseConnection,
+    valkeyConfigured: Boolean(valkeyUrl),
+  });
 
-const server = app.listen(port, () => {
-  console.log(`API server listening on port ${port}`);
-});
+  ctx.server.listen(port, () => {
+    console.log(
+      `API server listening on port ${port} (db: ${repo ? 'configured' : 'unconfigured'}, pubsub: ${eventBus.backend})`,
+    );
+  });
 
-async function shutdown(signal: string): Promise<void> {
-  console.log(`Received ${signal}, shutting down API server...`);
-  server.close(async () => {
+  if (ctx.simulator) {
+    void ctx.simulator.bootstrapAlwaysModeMatches();
+  }
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Received ${signal}, shutting down API server...`);
+    await ctx.close();
     await closeDatabasePool();
     process.exit(0);
+  };
+
+  process.on('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+  process.on('SIGINT', () => {
+    void shutdown('SIGINT');
   });
 }
 
-process.on('SIGTERM', () => {
-  void shutdown('SIGTERM');
-});
-process.on('SIGINT', () => {
-  void shutdown('SIGINT');
+main().catch((err) => {
+  console.error('Fatal API startup error:', err);
+  process.exit(1);
 });
