@@ -1,190 +1,122 @@
 # Stage 2 — Visual Product Foundation Specification
 
-**Status:** Draft for Execution (v1.0)  
+**Status:** Revised for **Cricbuzz Pastel** Design System (v2.0)  
 **Date:** 2026-12-26  
 **Phase:** Stage 2 — Visual Product Foundation (`apps/web`)  
 **Related:** [Constitution](../00-constitution.md) · [Product Brief](../01-product/product-brief.md) · [Requirements](../01-product/requirements.md) · [User Flows](../01-product/user-flows.md) · [Cricket Domain](../02-domain/cricket-domain.md) · [API Contracts](../03-architecture/api-contracts.md) · [Realtime Contracts](../03-architecture/realtime-contracts.md)
 
----
-
-## 1. Purpose & Scope
-
-Build a complete, responsive, interactive cricket match-centre frontend in `apps/web` running strictly on **centralized, typed mock data** before connecting any backend APIs or WebSockets in Stage 3.
-
-The interface must feel like an established sports product that a fan genuinely keeps open throughout a match — **not** a generic SaaS dashboard — while staying strictly aligned with `@krikbuzz/shared` contracts so Stage 3/4/5 integration is a clean data-source swap.
-
-### In Scope
-1. **Broadcast Meets Editorial** visual design system configured via semantic CSS variables and Tailwind v4 `@theme inline` tokens in `apps/web/app/globals.css`.
-2. **UI Primitives** (shadcn/ui-style, lightweight, accessible, styled directly against semantic tokens).
-3. **Centralized Typed Mock Dataset** reusing `@krikbuzz/shared` contracts (`BallEvent`, `ScoreSnapshot`, `PredictionBucket`, `LeaderboardEntry`, `ChatMessage`, `MatchStatus`, `PublicUser`, `AskResponse`, etc.) with clean view-model types for UI-only sections (match metadata, batting/bowling tables, recent overs) until Stage 3 expands `@krikbuzz/shared`.
-4. **Application Shell & Responsive Navigation** designed distinctly for desktop (1440px) and mobile (390px).
-5. **All 10 Domain-Specific Match-Centre Components**:
-   - `MatchHeader`
-   - `Scoreboard`
-   - `PlayerStats`
-   - `RecentOvers`
-   - `BallTimeline`
-   - `CommentaryFeed`
-   - `PredictionPanel` (`0-5`, `6-10`, `11+`)
-   - `LeaderboardTable`
-   - `FanChat`
-   - `AskMatchPanel`
-6. **Explicit Operational & Resilience States**:
-   - Connection status: `Live`, `Reconnecting`, `Offline`, `Stale`
-   - View modes: `Normal`, `Loading`, `Empty`, `Error` (interactive switcher inside a subtle dev/preview control so every state can be demonstrated without a backend)
-7. **Interactive Client-Side Mock Flows**:
-   - Switch tabs/views cleanly (desktop top nav & mobile `Feed | Scorecard | Fans | Ask` tabs)
-   - One-handed mobile prediction submission & locking feedback
-   - Mock sign-in toggle (Anonymous vs Signed-in Fan `Mohan`) to preview gated actions (`Predict`, `Chat`, `Ask`)
-   - Simulated live ball advance / reconnect replay preview? *(Kept minimal: optional single "Simulate ball" button or static realistic timeline with live state preview — no fake WebSocket wiring.)*
-   - Fan chat composer with client-side plain-text rendering, validation, mock rate-limit/moderation preview notes, and offline disable behavior
-   - Ask the Match panel with suggested grounded prompts, loading state, grounded mock answer, and explicit refusal example for unsupported questions
-8. **Accessibility & Responsive Quality**:
-   - Keyboard navigation, visible focus rings, semantic landmarks, ARIA labels/tabs/live regions
-   - Desktop review at `1440px` and mobile review at `390px` with zero horizontal overflow
-
-### Out of Scope (Deferred to Later Stages)
-- Any `fetch()`, REST API calls, Better Auth integration, or WebSocket `/ws` connections (Stage 3 & 4).
-- PostgreSQL, Drizzle schema changes, or Valkey integration (Stage 3).
-- Real AI gateway calls for commentary, Ask the Match, or moderation (Stage 5).
-- PWA manifest, Serwist service worker, and IndexedDB persistence (Stage 6).
-- Multi-page admin dashboard backend telemetry (Stage 4/5).
+> **Design Pivot Note:** v1.0 used the dark green-black *Broadcast Meets Editorial* palette from `brief.md` §9. In v2.0, the project switched to the light, phone-first **Cricbuzz Pastel** visual system (`apps/web/app/globals.css`). All architectural and functional invariants (shared contracts, `Live`/`Reconnecting`/`Offline`/`Stale`, loading/empty/error states, accessibility, zero backend calls in Stage 2) remain unchanged. Update `brief.md` §9 / `00-constitution.md` (`DEC-11`) if you want this light system formally ratified as the permanent baseline.
 
 ---
 
-## 2. Visual System — Broadcast Meets Editorial
+## 1. Visual System — Cricbuzz Pastel
 
-Aligned with `DEC-11`, `DEC-15`, `brief.md` §9, and `phase-task-list.md` §2.2.
+Phone-first rounded minimalism using cool blue-tinted daylight surfaces, pure white inner score boxes, generous corner radii (`rounded-2xl` / `rounded-full` pills), cerulean navy primary actions, and a soft multi-pastel card spectrum.
 
-### 2.1 Color System (Semantic CSS Variables)
-Deep green-black broadcast studio surfaces paired with warm editorial white typography, restrained lime live accents, and red reserved strictly for wickets and destructive/error states.
+| Token | CSS Variable | Value | Usage |
+| :--- | :--- | :--- | :--- |
+| Canvas | `--background` | `#F8F9FF` | Daylight page background |
+| Card | `--surface` | `#FFFFFF` | Pure white inner wells, score boxes, tables |
+| Elevated | `--surface-elevated` | `#EEF1FB` | Section headers, neutral pill chips |
+| Sunken | `--surface-sunken` | `#F3F5FD` | Subtle row hovers & table bands |
+| Primary Ink | `--foreground` | `#0D1B2A` | Scores, headings, primary text |
+| Muted Ink | `--foreground-muted` | `#3D5166` | Series labels, secondary metadata |
+| Subtle Ink | `--foreground-subtle` | `#8899AA` | Micro-labels, timestamps |
+| Hairline / Strong | `--border` / `--border-strong` | `#E0E5F2` / `#C8D2E8` | Structural dividers |
+| Primary Accent | `--accent` (aliased as `lime`) | `#00437E` | Primary CTAs, active nav, chase emphasis |
+| Live Green | `--live` / `--live-soft` | `#1A7A45` / `#D6F5E3` | Live dot, live badge |
+| Wicket / Error | `--wicket` / `--wicket-soft` | `#B91C1C` / `#FFE0E9` | Wickets, moderation 422, errors |
+| Boundary (4s) | `--boundary` / `--boundary-soft` | `#2D4AAB` / `#E4E6FF` | 4-run chips, adjacent prediction badge |
+| Six (6s) | `--six` / `--six-soft` | `#9A6500` / `#FFF2CC` | 6-run chips |
+| Secondary / Peach | `--secondary` / `--secondary-soft` | `#9A442D` / `#FFE6D6` | Open prediction card, stale state |
+| Reconnecting | `--status-reconnecting` | `#9A6500` (`--pastel-butter`) | Reconnecting status badge & banner |
+| Offline | `--status-offline` | `#64748B` (`#EEF1FB`) | Offline cached-data badge & banner |
+| Stale | `--status-stale` | `#9A3412` (`--pastel-peach`) | Stale feed badge & banner |
 
-| Token | Role | Value (Hex / HSL intent) |
+### Pastel Spectrum (`bg-pastel-*`)
+`sky` (`#DCEEFF`, live/featured), `periwinkle` (`#E4E6FF`, ODI/boundaries), `mint` (`#D6F5E3`, live/Test/result), `peach` (`#FFE6D6`, open predictions/upcoming/stale), `butter` (`#FFF2CC`, sixes/reconnecting), `rose` (`#FFE0E9`, wickets/live pill).
+
+### Typography & Radii
+- `Geist` (UI/headings) + `Geist_Mono` (scores, overs, run rates, `seq`, ball chips).
+- `.tabular-nums` applied on all dynamic numeric displays.
+- Radii: `rounded-lg` (`8–12px`) for ball chips, `rounded-xl` (`14px`) for inner wells, `rounded-2xl` (`20px`) for cards, `rounded-full` for pills, CTAs, status badges, and floating mobile nav.
+- Root HTML uses light mode (`color-scheme: light`, `themeColor: "#F8F9FF"` — never `dark`).
+
+---
+
+## 2. Mobile-First Architecture (`390px` Primary Target)
+
+1. **Sticky Top Bar (`56px`):** Brand logo (`Krikbuzz`), dev `States` icon button, user avatar / `Sign in` icon.
+   - Connection status pill is accessible right inside the match header / compact score strip (and visible in top bar when degraded: `Reconnecting` / `Offline` / `Stale`!).
+2. **Floating Pill Bottom Navigation (`Feed | Scorecard | Fans | Ask AI`):**
+   - Centered floating white pill (`rounded-full`, soft shadow, safe-area inset bottom offset).
+   - Active tab shows a pastel-sky pill behind the icon and cerulean navy label.
+3. **Interactive Flow Inside `Feed` Tab (Live Now → Quick Check → Upcoming & Recent → Live Match):**
+   - **Section 1 — Live Now:** Featured pastel-sky live match card + secondary live cards with score, plain-English equation, CRR, crease summary, and one-tap open to ball-by-ball commentary.
+   - **Section 2 — Quick Check Pulse:** Last 10 deliveries strip, 2×2/4-col pastel quick-stats bento (`Run Rate`, `Partnership`, `Top Scorer`, `Last Wicket`), `Key Moments` chips (boundaries & wickets), and inline `Predict Over 16` teaser pill.
+   - **Section 3 — Upcoming & Recent Matches:** Filterable (`All | Live | T20I | ODI | Test`) pastel match cards wrapping white inner score boxes and pill equations.
+   - **Unified Pastel DNA Across All Tabs:** Every panel (`Scorecard` periwinkle, `Leaderboard` butter, `Fan Chat` mint, `Ask AI` periwinkle, `Prediction` peach, `Recent Overs` / `Ball Timeline` sky) uses the same soft pastel outer container + pure white `rounded-xl` inner box + white `rounded-full` pill chrome.
+   - **Other Tabs (`Scorecard`, `Fans`, `Ask AI`):** Keep `MobileScoreStrip` pinned above so Mohan never loses the live score.
+
+---
+
+## 3. Bigger-Screen Design Plan (`768px` → `1440px+`)
+
+Although Krikbuzz Live is **mobile-first**, larger screens should feel deliberately designed — using the same Cricbuzz Pastel cards + white inner boxes, **never** stretched full-width mobile stacks.
+
+### Breakpoint Progression
+
+| Breakpoint | Width | Layout Strategy |
 | :--- | :--- | :--- |
-| `--background` | Primary deep green-black canvas | `#070d0a` |
-| `--surface` | Primary panel/card surface | `#0d1612` |
-| `--surface-elevated` | Header, popovers, sticky score rail, interactive hover | `#13201a` |
-| `--surface-sunken` | Input wells, nested timeline rows, code/stat chips | `#09110d` |
-| `--foreground` | Warm editorial white primary text | `#f2efe7` |
-| `--foreground-muted` | Secondary labels, meta, timestamps (WCAG AA contrast ≥ 4.5:1) | `#9aa79f` |
-| `--foreground-subtle` | Micro-labels, disabled captions | `#6c7a72` |
-| `--border` | Subtle structural hairline | `#1f3028` |
-| `--border-strong` | Active/focused hairline, section divider | `#2f473b` |
-| `--accent-lime` | Restrained lime for `Live` indicator, primary CTA, active tab underline | `#b7f34d` |
-| `--accent-lime-foreground` | High-contrast ink on lime buttons | `#08110a` |
-| `--accent-lime-soft` | Translucent tint for active chips/selections | `rgba(183, 243, 77, 0.12)` |
-| `--wicket` / `--destructive` | Wickets (`W`), destructive actions, error states | `#ef4444` |
-| `--wicket-soft` | Translucent wicket/error row highlight | `rgba(239, 68, 68, 0.14)` |
-| `--boundary` | Boundaries (`4`) subtle cool/editorial highlight | `#38bdf8` |
-| `--six` | Sixes (`6`) distinct warm gold highlight | `#f59e0b` |
-| `--status-reconnecting` | Reconnecting warning state | `#eab308` |
-| `--status-offline` | Offline neutral-muted state | `#8b9690` |
-| `--status-stale` | Stale cached-data amber state | `#f97316` |
+| **Phone (`base`)** | `360–639px` | Single column, `MatchFeed` discovery list → live match view, pinned `MobileScoreStrip` on detail tabs, floating bottom pill nav (`Matches \| Scorecard \| Fans \| Ask AI`). |
+| **Large Phone / Small Tablet (`sm`–`md`)** | `640–1023px` | `MatchFeed` upgrades to a **2-column pastel card grid** (`sm:grid-cols-2`). `Scoreboard` crease strip becomes 3-column horizontal. ConnectionBadge appears in top bar. Floating bottom pill nav remains centered (`max-w-sm`). |
+| **Laptop (`lg`)** | `1024–1279px` | Top nav replaces bottom pill (`Matches \| Live Match \| Leaderboard`). Horizontal compact **Multi-Match Ticker Strip** (`All Matches` cards condensed into scrollable pastel pills above the hero) gives instant match switching without leaving the live view. Asymmetric **12-column workspace**: `8 cols` live match centre (`RecentOvers`, `PlayerStats`, `BallTimeline`) + `4 cols` sticky right rail (`PredictionPanel`, tabbed `Board | Chat | Ask AI` dock, `CommentaryFeed`). |
+| **Desktop (`xl`–`2xl`)** | `1280–1440px+` | Container capped at `max-w-[1400px]` with generous breathing room (`px-6`). **Multi-Match Ticker Strip** shows 4–5 pastel mini-cards across with zero horizontal crowding. Inside `Matches` directory view, `MatchFeed` renders a **3-column pastel card grid** (`lg:grid-cols-2 xl:grid-cols-3`) — giving live tournaments an airy editorial overview. On `Live Match`, sticky right rail (`top-[72px]`) keeps predictions + live fan dock pinned alongside the scrolling ball-by-ball timeline. |
 
-> **Color Discipline Rule:** Red (`--wicket`) is reserved exclusively for wickets, errors, moderation rejections, and destructive states. Lime (`--accent-lime`) is restrained — used for the live pulse/dot, primary CTAs, active nav/tab emphasis, and exact-prediction badges, never smeared across large background blocks.
+### Desktop Wireframe (Live Match View, `1440px`)
 
-### 2.2 Typography
-Loaded via `next/font/google` in `apps/web/app/layout.tsx`:
-- **Display / Editorial Headlines (`--font-display`):** `Fraunces` or `Instrument Serif`? For crisp Broadcast + Editorial readability in dark sports UI, use **`Space Grotesk`** or **`Instrument Sans`** for UI/scores + **`Newsreader`** (optional editorial serif strictly for headline moments / AI commentary pull-style? Actually let's check legibility at 12–14px: **`Plus Jakarta Sans`** or **`Geist`** for UI/body, **`JetBrains Mono`** / **`Geist Mono`** for tabular score/over/seq readouts, and crisp **`Instrument Serif`** or tight-tracked **`Geist`** for editorial masthead/match title). Let's keep font count restrained to **2 loaded Google fonts** (+ fallback) for fast loading and clean Next.js builds:
-  - Sans UI & editorial body: **`Plus Jakarta Sans`** (weights `400, 500, 600, 700`) OR keep **`Geist`**? Actually `Geist` + `Geist_Mono` are already wired in `layout.tsx` and are super sharp, neutral, and editorial with `tabular-nums`, OR `Instrument_Sans` + `JetBrains_Mono`. Using **`Newsreader`** only on match title/editorial commentary + **`Geist`** + **`Geist_Mono`** (max 3? Wait: `Newsreader` italic for editorial flavor + `Geist` for broadcast density + `Geist_Mono` for seq/overs/ball chips is classic *Broadcast Meets Editorial*!). Let's verify Next.js `next/font/google` exports them cleanly at build time — Wait: in a **network-less sandbox**, `next/font/google` downloads fonts at build time unless cached! Let's check this carefully in `plan.md` so our build passes offline too.
-- **Tabular Numerals:** `font-variant-numeric: tabular-nums;` applied globally via `.tabular-nums` on **every** score (`142/4`), overs (`14.3`), run rate (`9.57`), batter/bowler stat cell, prediction bucket, leaderboard rank/points, and delivery `seq`.
+```text
+┌────────────────────────────────────────────────────────────────────────┐
+│ [K] Krikbuzz   Matches   Live Match*   Leaderboard    [Live] [Sl] [In] │  TopNav (56px, sticky)
+├────────────────────────────────────────────────────────────────────────┤
+│ [AUS v IND · 142/4 (14.3)*] [SA v ENG · 241/5] [MI v RCB · 7:30PM] ... │  Compact Pastel Ticker
+├────────────────────────────────────────────────────────────────────────┤
+│ [MatchHeader: T20 · IND vs AUS · Venue · Toss]   [1st AUS | 2nd IND*]  │
+│ [Pastel-Sky Scoreboard Hero: 142/4 (14.3)  |  White Chase Equation Card]│
+│ [Striker* 9(3)       | Non-Striker 42(23)       | Bowler Starc 1-38]   │
+├──────────────────────────────────────────┬─────────────────────────────┤
+│ 8 cols (Main Broadcast Column)           │ 4 cols (Sticky Right Rail)  │
+│                                          │                             │
+│ ┌─ Recent Overs (white card + pills) ──┐ │ ┌─ PredictionPanel (Peach)┐ │
+│ │ OV 12 | OV 13 | OV 14 | OV 15 (sky)  │ │ │ [0-5]  [6-10*]  [11+]   │ │
+│ └──────────────────────────────────────┘ │ │ [Lock Prediction CTA]   │ │
+│                                          │ └─────────────────────────┘ │
+│ ┌─ PlayerStats (Batting | Bowling) ────┐ │ ┌─ Community Dock (White) ┐ │
+│ │ Compact / Full toggle                │ │ │ [Board | Chat | Ask AI] │ │
+│ └──────────────────────────────────────┘ │ └─────────────────────────┘ │
+│                                          │ ┌─ AI Commentary Desk ────┐ │
+│ ┌─ BallTimeline + Inline Commentary ───┐ │ │ Latest 4 async notes    │ │
+│ │ All | 4s & 6s | Wickets              │ │ └─────────────────────────┘ │
+│ └──────────────────────────────────────┘ │                             │
+└──────────────────────────────────────────┴─────────────────────────────┘
+```
 
-### 2.3 Spacing, Radii, Borders & Elevation
-- Spacing rhythm: `4px` base unit (`gap-2`, `gap-3`, `gap-4`, `gap-6`, `p-4`, `p-5`).
-- Hairline borders (`1px solid var(--border)`) define hierarchy instead of heavy drop shadows.
-- Border radius: restrained editorial radii (`rounded-sm` = `4px` for ball chips/tags, `rounded-md` = `8px` for inputs/buttons, `rounded-lg` = `12px` for match cards/panels, `rounded-full` for live dot & avatars).
-- Touch targets: minimum `44px` height on mobile primary actions, tab triggers, and prediction bucket buttons (`0-5`, `6-10`, `11+`).
-- Motion: subtle CSS transitions (`150–200ms ease-out`) respecting `prefers-reduced-motion`; restrained pulse solely on the `Live` dot.
-
----
-
-## 3. Information Architecture & Responsive Layout
-
-### 3.1 Desktop Layout (`1440px` — Editorial Broadcast Grid)
-Top navigation bar (sticky, `56px` height, `backdrop-blur`):
-- **Left:** Krikbuzz Live wordmark/logo + compact match indicator
-- **Center / Nav:** `Match` · `Leaderboard` (active underline in lime)
-- **Right:** Connection status badge (`Live` / `Reconnecting` / `Offline` / `Stale`) + Mock View State toggle (subtle popover/button for Stage 2 demo) + `Sign in` button (or signed-in `Mohan` profile pill)
-
-Main content (`max-w-[1360px] mx-auto px-6 py-6`):
-1. **Top Hero Band:** `MatchHeader` (series, venue, match status, format, toss/target line, innings selector) + `Scoreboard` (hero runs/wickets, overs, CRR/RRR, target equation, striker/non-striker & current bowler summary, mini recent-over strip).
-2. **Primary Asymmetric 3-Zone / 2-Column Broadcast Workspace** (when on `Match` view):
-   - **Main Column (~65% width):**
-     - `RecentOvers` (horizontal over-by-over summary with run totals & ball outcome chips)
-     - `PlayerStats` (batting & bowling compact tables — expandable / switchable between `At Crease` & `Full Scorecard`)
-     - `BallTimeline` + `CommentaryFeed` (unified or cleanly paired ball-by-ball timeline with `seq` badge, outcome chip, over.ball, score snapshot, and single-line grounded AI commentary row; filterable by `All` / `Boundaries` / `Wickets`)
-   - **Right Rail (~35% width, sticky-friendly):**
-     - `PredictionPanel` (`0-5`, `6-10`, `11+` for upcoming over with lock countdown/status, previous over settlement, and one-click submit)
-     - Tabbed Community Dock (`Leaderboard` | `Fan Chat` | `Ask Match`) so the rail stays compact, scannable, and avoids endless scrolling — with full `LeaderboardTable` also reachable from the top-nav **`Leaderboard`** view!
-
-### 3.2 Mobile Layout (`390px` — Independent Commuter-First Experience)
-Designed independently for one-handed use during a commute (Mohan's journey, `brief.md` §9):
-1. **Compact Sticky Top Bar (`48px`):** Logo mark + compact live/status pill + Sign-in icon button.
-2. **Pinned Compact Score Strip:** Team code, `142/4 (14.3)`, CRR/RRR, target/equation line, active striker + bowler one-liner. Keeps score permanently glanceable while scrolling.
-3. **Scrollable Primary Content** controlled by **4-tab bottom or sticky segmented navigation**: `Feed | Scorecard | Fans | Ask`
-   - **`Feed` tab (priority order #1→#4):**
-     1. Compact `RecentOvers` chip strip (horizontal scroll)
-     2. Inline **one-handed `PredictionPanel`** card positioned cleanly above or anchored for thumb access (`0-5`, `6-10`, `11+` large `>=44px` tap targets)
-     3. `BallTimeline` + `CommentaryFeed` (concise rows, zero overflow)
-   - **`Scorecard` tab:**
-     - `PlayerStats` (full batting & bowling tables with clean horizontal scroll containment only if needed inside the table wrapper, primary columns visible at `390px`)
-     - Expanded `RecentOvers` breakdown
-     - `LeaderboardTable` summary
-   - **`Fans` tab:**
-     - `FanChat` (compact message stream, plain-text safe, rate-limit `5 / 10s` & moderation notice, thumb-friendly bottom composer)
-     - Toggle/sub-section to view `LeaderboardTable`
-   - **`Ask` tab:**
-     - `AskMatchPanel` (quick prompt chips, grounded answer card, refusal showcase, bottom input)
-4. **Bottom Fixed Navigation Bar (`56px` + safe-area inset):** `Feed | Scorecard | Fans | Ask` with icon + concise label, active lime indicator, and `>=44px` touch targets.
-5. **Quick Prediction Sheet / Anchor:** On mobile `Feed`, prediction controls are reachable immediately with one thumb (and disabled cleanly with explanation when `Offline` or `Stale`/locked/unauthenticated).
+### Desktop Design Principles (for Stage 2 & Beyond)
+1. **Pastel fills for grouping & hierarchy, white for data:** Large data tables (`PlayerStats`, `BallTimeline`, `LeaderboardTable`) stay crisp white (`bg-white`) for maximum scanning speed, while hero/action containers (`Scoreboard` sky, `PredictionPanel` peach, `MatchFeed` cards across the pastel spectrum) carry the personality.
+2. **No squeezed mobile cards at `1440px`:** `MatchFeed` shifts `1 col → 2 cols (sm) → 3 cols (xl)` and keeps `Scoreboard` crease bar 3-column horizontal.
+3. **One-click context switching:** Clicking any live card in `MatchFeed` (or the desktop ticker strip) navigates directly into the live match centre while keeping navigation chrome stable.
+4. **Sticky right rail without clipping:** `lg:sticky lg:top-[72px]` only when the rail fits comfortably, or independent rail section scrolling inside capped containers (`max-h-[340px]`) so nothing is unreachable on shorter laptops (`768px` height).
+5. **Stage 3+ Readiness:** Future multi-match `/matches/[id]` routing maps cleanly onto this exact `MatchFeed` → `Live Match` split.
 
 ---
 
-## 4. Functional Requirements (Stage 2)
+## 4. Stage 2 Functional Requirements (Updated)
 
-| ID | Requirement | Acceptance Criteria |
-| :--- | :--- | :--- |
-| **S2-FR-01** | Semantic design tokens in `apps/web/app/globals.css` | All surfaces, text, borders, lime live accent, red wicket/destructive, boundary/six, and status colors are defined as CSS variables and mapped in `@theme inline`. No ad-hoc hardcoded hex scattered across components. |
-| **S2-FR-02** | Reusable UI primitives in `apps/web/components/ui/` | shadcn/ui-style primitives (`button`, `badge`, `card`, `input`, `tabs`, `skeleton`, `separator`, `avatar`) support focus-visible outlines, disabled states, size/variant props, and clean TypeScript types. |
-| **S2-FR-03** | Centralized mock dataset in `apps/web/lib/mock-match.ts` | Reuses `@krikbuzz/shared` types (`BallEvent`, `ScoreSnapshot`, `PredictionBucket`, `LeaderboardEntry`, `ChatMessage`, `MatchStatus`, `PublicUser`, `AskResponse`). Covers realistic T20 chase (`IND` vs `AUS`, `demo` match ID) with legal balls, wides, no-balls, byes/leg-byes, fours, sixes, wickets, pending commentary (`commentary: null`), and completed commentary. |
-| **S2-FR-04** | Exact cricket math consistency in mock data | Overs count only legal balls (`isLegal === true`), team runs = `batterRuns + extraRuns`, `seq` strictly increases across deliveries, ball display labels match `specs/02-domain/cricket-domain.md` §3. |
-| **S2-FR-05** | Connection status system | Explicit `ConnectionStatusBadge` + contextual banner for `Live`, `Reconnecting`, `Offline`, and `Stale` (with last synced `seq` & timestamp). Write actions (`PredictionPanel`, `FanChat`, `AskMatchPanel`) visually and functionally disable when `Offline`. |
-| **S2-FR-06** | All 10 domain components built & wired to mock state | `MatchHeader`, `Scoreboard`, `PlayerStats`, `RecentOvers`, `BallTimeline`, `CommentaryFeed`, `PredictionPanel`, `LeaderboardTable`, `FanChat`, `AskMatchPanel` render cleanly in both desktop and mobile layouts. |
-| **S2-FR-07** | Loading, empty, and error states | Every data section (scoreboard, feed/commentary, scorecard/players, recent overs, predictions, leaderboard, chat, ask) renders purposeful `Loading` skeletons, informative `Empty` states, and recoverable `Error` states with retry callback. |
-| **S2-FR-08** | Interactive mock behaviors (zero backend calls) | Tab switching (`Match`/`Leaderboard` on desktop, `Feed`/`Scorecard`/`Fans`/`Ask` on mobile), ball feed filtering (`All`/`Boundaries`/`Wickets`), prediction bucket selection/submission/locking/already-predicted state, mock sign-in modal/toggle, chat send with plain-text rendering + simulated `422` moderation & `429` rate-limit demo triggers, Ask the Match grounded Q&A + refusal state. |
-| **S2-FR-09** | Keyboard & screen-reader basics | Skip link, semantic landmarks (`header`, `nav`, `main`, `section`, `aside`), proper `aria-label`s, accessible `role="tablist"`/`role="tab"`/`role="tabpanel"` with arrow-key support, `aria-live="polite"` for live score/connection announcements, `aria-pressed` on bucket selectors, visible focus rings, WCAG contrast. |
-| **S2-FR-10** | Zero backend wiring | No `fetch`, `EventSource`, or `WebSocket` calls exist in Stage 2 components or hooks. |
-| **S2-FR-11** | Workspace verification | `pnpm lint` and `pnpm build` succeed cleanly with zero errors; no `AGENTS.md` Next.js blocks removed. |
-
----
-
-## 5. Component Specifications (Summary)
-
-| Component | Key Responsibility | Domain Details |
-| :--- | :--- | :--- |
-| `AppShell` / `TopNav` / `MobileTabBar` | Navigation frame, sign-in state, connection pill, Stage 2 state preview drawer/popover | Desktop: Logo, Match, Leaderboard, Sign in. Mobile: `Feed \| Scorecard \| Fans \| Ask`. |
-| `ConnectionBanner` & `ConnectionBadge` | Explicit connection resilience UX (`Live`, `Reconnecting`, `Offline`, `Stale`) | Shows last synced `seq` and explanation when degraded; `aria-live="polite"`. |
-| `MatchHeader` | Editorial match masthead | Match title (`IND vs AUS`), series, venue, T20 format, toss/status pill, innings switcher (`1st Inn` / `2nd Inn`). |
-| `Scoreboard` | High-legibility live score hero | Tabular score (`142/4`), overs (`14.3`), CRR, target & RRR equation, chase progress bar, active batters & bowler mini-strip. |
-| `PlayerStats` | Crease summary & full batting/bowling tables | Striker indicator (`*`), R, B, 4s, 6s, SR; Bowler O, M, R, W, ECON; compact mobile columns. |
-| `RecentOvers` | Over-by-over rhythm strip | Ball outcome pills (`•`, `1`, `4`, `6`, `W`, `1wd`, `1nb`) color-coded per token rules + over total runs (`= 11`). |
-| `BallTimeline` | Structured delivery timeline | Monospace `seq` tag (`#88`), over.ball (`14.3`), outcome pill, batter vs bowler line, running score snapshot, filter chips. |
-| `CommentaryFeed` | Grounded single-line AI commentary stream | Displays persisted line per ball, subtle `AI` provenance tag, non-blocking `Generating commentary...` pending state when `commentary === null`, never hides the factual ball outcome. |
-| `PredictionPanel` | Over-by-over prediction (`0-5`, `6-10`, `11+`) | Open/Locked/Submitted/Settled states, 10 pts exact / 3 pts adjacent legend, thumb-friendly buttons, disabled offline or when signed out (prompts Sign in). |
-| `LeaderboardTable` | Ranked fan standings | `rank`, `name` (**never email**), `points`, `exactHits`, `predictionsCount`; highlights signed-in fan row even if below top slice. |
-| `FanChat` | Match-scoped moderated fan chat | Plain-text safe messages, timestamps, `5 msgs / 10s` rate-limit hint, simulated moderation rejection (`422`) feedback banner, disabled offline/anonymous composer. |
-| `AskMatchPanel` | Bounded Q&A experience | Quick prompt chips (`Top scorer?`, `Runs required?`, `Current run rate?`, `Who will win?` → refusal example), grounded answer card citing data freshness `seq`, explicit refusal badge for unsupported questions. |
-| `StateViews` | Reusable `Loading`, `Empty`, `Error` blocks | Domain-matched skeletons and clear retry/action buttons. |
-
----
-
-## 6. Verification Criteria
-
-1. `pnpm lint` passes across workspace.
-2. `pnpm build` passes for `@krikbuzz/web` with Next.js 16 Turbopack + `cacheComponents: true`.
-3. Visual/layout inspection at **1440px** desktop and **390px** mobile confirming:
-   - zero horizontal overflow (`scrollWidth <= innerWidth`),
-   - independent mobile layout with pinned score context and thumb-friendly `PredictionPanel`,
-   - readable contrast and tabular numeric alignment.
-4. Keyboard walkthrough (`Tab`, `Enter`, `Space`, arrow keys on tabs) and screen-reader semantics verified.
-5. `phase-task-list.md` Stage 2 items updated accurately (distinguishing code-complete tasks vs external manual Figma design tasks if skipped).
+- **S2-FR-01:** Light **Cricbuzz Pastel** semantic CSS tokens in `globals.css`, zero leftover dark root classes in `layout.tsx`, and zero hardcoded amber/peach hexes bypassing semantic tokens in components.
+- **S2-FR-02:** All 8 UI primitives + 11 match-centre components (`MatchFeed`, `MatchHeader`, `Scoreboard`, `PlayerStats`, `RecentOvers`, `BallTimeline`, `CommentaryFeed`, `PredictionPanel`, `LeaderboardTable`, `FanChat`, `AskMatchPanel`).
+- **S2-FR-03:** Single source of truth for the featured `demo` match (`AUS vs IND · 142/4 (14.3)`) shared between `MatchFeed` and the live match centre.
+- **S2-FR-04:** Interactive `MatchFeed` cards supporting `Loading`, `Empty`, `Error` states, status/format filters, and clicking into the live match view on both mobile and desktop.
+- **S2-FR-05:** Mobile `Matches` tab lets users both browse `MatchFeed` AND tap into the live ball-by-ball feed + one-handed `PredictionPanel`, with a clear back button.
+- **S2-FR-06:** Desktop includes a `Matches` directory view (`grid-cols-2 xl:grid-cols-3`), a compact pastel **Multi-Match Ticker Strip** above the live match centre, and a balanced `8/4` broadcast workspace.
+- **S2-FR-07:** Explicit connection states (`Live`, `Reconnecting`, `Offline`, `Stale`) with non-live states surfaced visibly even on narrow `390px` mobile screens.
+- **S2-FR-08:** Zero backend wiring (`fetch`, `WebSocket`, `EventSource`), XSS-safe text rendering, full keyboard/ARIA basics, clean `pnpm test`, `pnpm lint`, and `pnpm build`.

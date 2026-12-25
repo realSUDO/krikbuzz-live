@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import type { ChatMessage, PublicUser } from "@krikbuzz/shared";
 import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -77,12 +76,10 @@ export function FanChat({
     sentTimestampsRef.current = sentTimestampsRef.current.filter(
       (ts) => now - ts < RATE_LIMIT_WINDOW_MS
     );
-
     if (sentTimestampsRef.current.length >= RATE_LIMIT_MAX) {
       setFeedback({
         kind: "rate_limit",
-        message:
-          "Rate limit preview (HTTP 429): max 5 messages per 10 seconds.",
+        message: "Rate limit preview (HTTP 429): max 5 messages per 10 seconds.",
       });
       return;
     }
@@ -102,36 +99,33 @@ export function FanChat({
     setDraft("");
   }
 
-  const content = (
-    <div className="flex flex-col">
+  const innerBody = (
+    <div className={cn("flex flex-col gap-3", embedded ? "p-3" : "px-4 pb-4")}>
       {viewState === "loading" && (
-        <div className="p-4">
+        <div className="rounded-xl bg-surface p-3 shadow-xs">
           <ListSkeleton rows={4} />
         </div>
       )}
       {viewState === "error" && (
-        <div className="p-4">
-          <SectionError title="Fan chat unavailable" onRetry={onRetry} />
-        </div>
+        <SectionError title="Fan chat unavailable" onRetry={onRetry} />
       )}
       {viewState === "empty" && (
-        <div className="p-4">
-          <SectionEmpty
-            title="No messages yet"
-            description="Start the conversation for India vs Australia. All messages pass AI moderation before broadcast."
-          />
-        </div>
+        <SectionEmpty
+          title="No messages yet"
+          description="Start the conversation. All messages pass AI moderation before broadcast."
+        />
       )}
 
       {viewState === "ready" && (
         <>
+          {/* Pure white chat stream box */}
           <div
             role="log"
             aria-label="Fan chat messages"
             aria-live="polite"
             className={cn(
-              "kb-scroll space-y-3 overflow-y-auto px-4 py-3",
-              embedded ? "max-h-[340px]" : "max-h-[420px]"
+              "kb-scroll space-y-2.5 overflow-y-auto rounded-xl bg-surface p-3 shadow-xs",
+              embedded ? "max-h-[300px]" : "max-h-[380px]"
             )}
           >
             {messages.map((msg) => {
@@ -140,8 +134,8 @@ export function FanChat({
                 <div
                   key={msg.id}
                   className={cn(
-                    "flex items-start gap-2.5",
-                    isSelf && "rounded-md bg-lime-soft/20 p-2 -mx-2"
+                    "flex items-start gap-2.5 rounded-xl p-2.5",
+                    isSelf ? "bg-pastel-sky/75" : "bg-surface-sunken"
                   )}
                 >
                   <Avatar
@@ -153,7 +147,7 @@ export function FanChat({
                     <div className="flex items-baseline justify-between gap-2">
                       <span
                         className={cn(
-                          "truncate text-xs font-semibold",
+                          "truncate text-xs font-bold",
                           isSelf ? "text-lime" : "text-foreground"
                         )}
                       >
@@ -163,7 +157,7 @@ export function FanChat({
                         {formatClockTime(msg.createdAt)}
                       </span>
                     </div>
-                    <p className="mt-0.5 break-words text-[13px] leading-snug text-foreground/90">
+                    <p className="mt-0.5 break-words text-[13px] leading-snug text-foreground">
                       {msg.text}
                     </p>
                   </div>
@@ -172,114 +166,111 @@ export function FanChat({
             })}
           </div>
 
-          {/* Feedback Banners (422 Moderation / 429 Rate Limit / Validation) */}
           {feedback && (
             <div
               role="alert"
               className={cn(
-                "mx-4 mb-2 flex items-start gap-2 rounded-md border px-3 py-2 text-xs",
+                "flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs shadow-xs",
                 feedback.kind === "moderation"
-                  ? "border-wicket-border bg-wicket-soft text-foreground"
-                  : "border-[rgba(234,179,8,0.35)] bg-reconnecting-soft text-foreground"
+                  ? "border-wicket-border bg-pastel-rose text-foreground"
+                  : "border-six-border bg-pastel-butter text-foreground"
               )}
             >
               <IconShieldAlert
                 size={14}
                 className={cn(
                   "mt-0.5 shrink-0",
-                  feedback.kind === "moderation"
-                    ? "text-wicket"
-                    : "text-reconnecting"
+                  feedback.kind === "moderation" ? "text-wicket" : "text-stale"
                 )}
               />
               <span>{feedback.message}</span>
             </div>
           )}
 
-          {/* Composer */}
-          <div className="border-t border-border bg-surface-sunken p-3">
-            {isOffline ? (
-              <div className="flex items-center gap-2 rounded-md border border-[rgba(148,163,155,0.3)] bg-offline-soft px-3 py-2 text-xs text-foreground-muted">
-                <IconWifiOff size={14} className="shrink-0 text-offline" />
-                <span>Chat composer is disabled while offline.</span>
-              </div>
-            ) : !currentUser ? (
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs text-foreground-muted">
-                  Read-only as guest. Sign in to join fan chat.
-                </p>
-                <Button variant="secondary" size="sm" onClick={onRequestSignIn}>
-                  Sign in
+          {/* White pill composer */}
+          {isOffline ? (
+            <div className="flex items-center gap-2 rounded-full bg-surface px-4 py-2.5 text-xs font-medium text-foreground-muted shadow-xs">
+              <IconWifiOff size={14} className="shrink-0 text-offline" />
+              <span>Chat composer is paused while offline.</span>
+            </div>
+          ) : !currentUser ? (
+            <div className="flex items-center justify-between gap-3 rounded-full bg-surface py-1.5 pl-4 pr-1.5 shadow-xs">
+              <p className="truncate text-xs font-medium text-foreground-muted">
+                Sign in to join fan chat
+              </p>
+              <Button variant="primary" size="sm" onClick={onRequestSignIn}>
+                Sign in
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-2">
+              <div className="flex items-center gap-2 rounded-full bg-surface p-1.5 pl-3 shadow-xs">
+                <Input
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    if (feedback) setFeedback(null);
+                  }}
+                  placeholder="Say something about the chase…"
+                  maxLength={MAX_LENGTH}
+                  aria-label="Fan chat message"
+                  className="h-9 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0"
+                />
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="icon"
+                  className="h-9 w-9 shrink-0"
+                  aria-label="Send message"
+                >
+                  <IconSend size={14} />
                 </Button>
               </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={draft}
-                    onChange={(e) => {
-                      setDraft(e.target.value);
-                      if (feedback) setFeedback(null);
-                    }}
-                    placeholder="Say something about the chase…"
-                    maxLength={MAX_LENGTH}
-                    aria-label="Fan chat message"
-                    className="h-10 text-sm"
-                  />
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="md"
-                    className="h-10 shrink-0 px-3"
-                    aria-label="Send message"
-                  >
-                    <IconSend size={14} />
-                  </Button>
-                </div>
 
-                <div className="flex items-center justify-between text-[10px] text-foreground-subtle tabular-nums">
-                  <span>Moderated · 5 msgs / 10s limit</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFeedback({
-                          kind: "moderation",
-                          message:
-                            "Blocked by AI moderation preview (HTTP 422). Message was not saved or broadcast.",
-                        })
-                      }
-                      className="underline decoration-border-strong underline-offset-2 hover:text-foreground-muted"
-                    >
-                      Preview 422
-                    </button>
-                    <span>
-                      {draft.length}/{MAX_LENGTH}
-                    </span>
-                  </div>
+              <div className="flex items-center justify-between px-2 text-[10px] font-medium text-foreground-muted tabular-nums">
+                <span>Moderated · 5 msgs / 10s</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFeedback({
+                        kind: "moderation",
+                        message:
+                          "Blocked by AI moderation preview (HTTP 422). Message was not saved or broadcast.",
+                      })
+                    }
+                    className="rounded-full bg-surface px-2 py-0.5 font-semibold text-foreground-muted shadow-xs hover:text-wicket"
+                  >
+                    Preview 422
+                  </button>
+                  <span>
+                    {draft.length}/{MAX_LENGTH}
+                  </span>
                 </div>
-              </form>
-            )}
-          </div>
+              </div>
+            </form>
+          )}
         </>
       )}
     </div>
   );
 
-  if (embedded) return content;
+  if (embedded) return innerBody;
 
   return (
-    <Card>
+    <Card tone="mint">
       <CardHeader>
         <div className="flex items-center gap-2">
-          <IconMessage size={14} className="text-lime" />
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface text-live shadow-xs">
+            <IconMessage size={14} />
+          </span>
           <CardTitle>Fan Chat</CardTitle>
         </div>
-        <Badge variant="outline" className="text-[10px] uppercase tracking-wider">
+        <span className="rounded-full bg-surface px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-live shadow-xs">
           Moderated
-        </Badge>
+        </span>
       </CardHeader>
-      {content}
+      {innerBody}
     </Card>
   );
 }

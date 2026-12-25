@@ -1,107 +1,146 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Broadcast Meets Editorial — Deep green-black surfaces */
-  --background: #070d0a;
-  --surface: #0d1612;
-  --surface-elevated: #13201a;
-  --surface-sunken: #09110d;
+  /* ══════════════════════════════════════════════════════════════════
+     Cricbuzz Pastel — phone-first rounded minimal design system
+     Cool blue-tinted daylight surfaces + multi-pastel card accents
+     Crisp tabular score typography
+  ══════════════════════════════════════════════════════════════════ */
 
-  /* Warm editorial white typography */
-  --foreground: #f2efe7;
-  --foreground-muted: #9aa79f;
-  --foreground-subtle: #6f7e75;
+  /* ── Page surfaces ── */
+  --background:        #F8F9FF;   /* cool blue-tinted daylight           */
+  --surface:           #FFFFFF;   /* pure white card                     */
+  --surface-elevated:  #EEF1FB;   /* slightly deeper for section headers */
+  --surface-sunken:    #F3F5FD;   /* inner wells, table rows             */
 
-  /* Restrained structural hairlines */
-  --border: #1f3028;
-  --border-strong: #2f473b;
+  /* ── Typography ── */
+  --foreground:        #0D1B2A;   /* near-black navy                     */
+  --foreground-muted:  #3D5166;   /* mid blue-slate                      */
+  --foreground-subtle: #8899AA;   /* soft blue-gray                      */
 
-  /* Live accent — restrained lime */
-  --accent-lime: #b7f34d;
-  --accent-lime-hover: #c5f76a;
-  --accent-lime-foreground: #08110a;
-  --accent-lime-soft: rgba(183, 243, 77, 0.12);
-  --accent-lime-border: rgba(183, 243, 77, 0.34);
+  /* ── Borders ── */
+  --border:            #E0E5F2;   /* hairline                            */
+  --border-strong:     #C8D2E8;   /* visible rule                        */
 
-  /* Wickets / destructive / errors — reserved red */
-  --wicket: #ef4444;
-  --wicket-soft: rgba(239, 68, 68, 0.14);
-  --wicket-border: rgba(239, 68, 68, 0.38);
+  /* ── Primary (cerulean navy) ── */
+  --accent:            #00437E;
+  --accent-hover:      #003368;
+  --accent-fg:         #FFFFFF;
+  --accent-soft:       #DCEEFF;   /* pastel sky — live matches           */
+  --accent-soft-hover: #C6E5FF;
+  --accent-border:     #96C8F5;
 
-  /* Outcome & editorial accents */
-  --boundary: #38bdf8;
-  --boundary-soft: rgba(56, 189, 248, 0.13);
-  --boundary-border: rgba(56, 189, 248, 0.36);
+  /* ── Pastel spectrum (card fills) ── */
+  --pastel-sky:        #DCEEFF;   /* primary — live / active             */
+  --pastel-periwinkle: #E4E6FF;   /* boundary 4s                         */
+  --pastel-mint:       #D6F5E3;   /* green / live dot                    */
+  --pastel-peach:      #FFE6D6;   /* secondary / leather ball            */
+  --pastel-butter:     #FFF2CC;   /* six 6s / gold                       */
+  --pastel-rose:       #FFE0E9;   /* wicket                              */
 
-  --six: #f59e0b;
-  --six-soft: rgba(245, 158, 11, 0.14);
-  --six-border: rgba(245, 158, 11, 0.38);
+  /* ── Semantic accent colours ── */
+  --live:              #1A7A45;
+  --live-soft:         var(--pastel-mint);
+  --live-border:       #7DD4A5;
 
-  /* Connection status semantics */
-  --status-reconnecting: #eab308;
-  --status-reconnecting-soft: rgba(234, 179, 8, 0.13);
-  --status-offline: #94a39b;
-  --status-offline-soft: rgba(148, 163, 155, 0.13);
-  --status-stale: #f97316;
-  --status-stale-soft: rgba(249, 115, 22, 0.13);
+  --wicket:            #B91C1C;
+  --wicket-soft:       var(--pastel-rose);
+  --wicket-border:     #F5A0B0;
 
-  /* Radii */
-  --radius-sm: 0.25rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
+  --boundary:          #2D4AAB;
+  --boundary-soft:     var(--pastel-periwinkle);
+  --boundary-border:   #9EA8F0;
+
+  --six:               #9A6500;
+  --six-soft:          var(--pastel-butter);
+  --six-border:        #EDD070;
+
+  /* ── Connection states ── */
+  --status-reconnecting:      #9A6500;
+  --status-reconnecting-soft: var(--pastel-butter);
+  --status-offline:           #64748B;
+  --status-offline-soft:      #EEF1FB;
+  --status-stale:             #9A3412;
+  --status-stale-soft:        var(--pastel-peach);
+
+  /* ── Secondary (leather / peach) ── */
+  --secondary:         #9A442D;
+  --secondary-soft:    var(--pastel-peach);
+  --secondary-border:  #F5B090;
+
+  /* ── Radii — generous per spec ── */
+  --radius-sm:   0.5rem;    /*  8px */
+  --radius-md:   0.875rem;  /* 14px */
+  --radius-lg:   1.25rem;   /* 20px */
+  --radius-xl:   1.5rem;    /* 24px */
+  --radius-pill: 9999px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-surface: var(--surface);
+  --color-background:       var(--background);
+  --color-surface:          var(--surface);
   --color-surface-elevated: var(--surface-elevated);
-  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-sunken:   var(--surface-sunken);
 
-  --color-foreground: var(--foreground);
-  --color-foreground-muted: var(--foreground-muted);
+  --color-foreground:        var(--foreground);
+  --color-foreground-muted:  var(--foreground-muted);
   --color-foreground-subtle: var(--foreground-subtle);
 
-  --color-border: var(--border);
+  --color-border:        var(--border);
   --color-border-strong: var(--border-strong);
 
-  --color-lime: var(--accent-lime);
-  --color-lime-hover: var(--accent-lime-hover);
-  --color-lime-foreground: var(--accent-lime-foreground);
-  --color-lime-soft: var(--accent-lime-soft);
-  --color-lime-border: var(--accent-lime-border);
+  /* "lime" = primary navy so all existing classnames keep working */
+  --color-lime:            var(--accent);
+  --color-lime-hover:      var(--accent-hover);
+  --color-lime-foreground: var(--accent-fg);
+  --color-lime-soft:       var(--pastel-sky);
+  --color-lime-border:     var(--accent-border);
 
-  --color-wicket: var(--wicket);
-  --color-wicket-soft: var(--wicket-soft);
+  --color-secondary:        var(--secondary);
+  --color-secondary-soft:   var(--secondary-soft);
+  --color-secondary-border: var(--secondary-border);
+
+  --color-live:        var(--live);
+  --color-live-soft:   var(--live-soft);
+  --color-live-border: var(--live-border);
+
+  --color-wicket:        var(--wicket);
+  --color-wicket-soft:   var(--wicket-soft);
   --color-wicket-border: var(--wicket-border);
 
-  --color-boundary: var(--boundary);
-  --color-boundary-soft: var(--boundary-soft);
+  --color-boundary:        var(--boundary);
+  --color-boundary-soft:   var(--boundary-soft);
   --color-boundary-border: var(--boundary-border);
 
-  --color-six: var(--six);
-  --color-six-soft: var(--six-soft);
+  --color-six:        var(--six);
+  --color-six-soft:   var(--six-soft);
   --color-six-border: var(--six-border);
 
-  --color-reconnecting: var(--status-reconnecting);
+  --color-reconnecting:      var(--status-reconnecting);
   --color-reconnecting-soft: var(--status-reconnecting-soft);
-  --color-offline: var(--status-offline);
-  --color-offline-soft: var(--status-offline-soft);
-  --color-stale: var(--status-stale);
-  --color-stale-soft: var(--status-stale-soft);
+  --color-offline:           var(--status-offline);
+  --color-offline-soft:      var(--status-offline-soft);
+  --color-stale:             var(--status-stale);
+  --color-stale-soft:        var(--status-stale-soft);
+
+  /* Pastel fills — directly usable as bg-pastel-* */
+  --color-pastel-sky:        var(--pastel-sky);
+  --color-pastel-periwinkle: var(--pastel-periwinkle);
+  --color-pastel-mint:       var(--pastel-mint);
+  --color-pastel-peach:      var(--pastel-peach);
+  --color-pastel-butter:     var(--pastel-butter);
+  --color-pastel-rose:       var(--pastel-rose);
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
-  * {
-    border-color: var(--border);
-  }
+  * { border-color: var(--border); }
 
-  html,
-  body {
+  html, body {
     background-color: var(--background);
     color: var(--foreground);
     overflow-x: clip;
@@ -110,67 +149,52 @@
   body {
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    background-image:
-      radial-gradient(ellipse 80% 45% at 50% -15%, rgba(183, 243, 77, 0.06), transparent 65%),
-      linear-gradient(180deg, #070d0a 0%, #050907 100%);
-    background-attachment: fixed;
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent-lime);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
+    border-radius: 4px;
   }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
+.tabular-nums { font-variant-numeric: tabular-nums; }
 
-/* Subtle dark scrollbars for horizontal ball strips & panels */
+/* Thin scrollbars */
 .kb-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
-.kb-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-.kb-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
+.kb-scroll::-webkit-scrollbar       { width: 4px; height: 4px; }
+.kb-scroll::-webkit-scrollbar-track { background: transparent; }
 .kb-scroll::-webkit-scrollbar-thumb {
   background-color: var(--border-strong);
   border-radius: 9999px;
 }
 
-@keyframes kb-live-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.85);
-  }
-}
+/* Hide scrollbar for filter pills */
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
+/* Live dot pulse */
+@keyframes kb-live-pulse {
+  0%, 100% { opacity: 1;    transform: scale(1);    }
+  50%       { opacity: 0.4; transform: scale(0.75); }
+}
 .kb-live-dot {
-  animation: kb-live-pulse 1.8s ease-in-out infinite;
+  animation: kb-live-pulse 2s ease-in-out infinite;
+  background-color: var(--live);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kb-live-dot {
-    animation: none;
-  }
-  *,
-  *::before,
-  *::after {
+  .kb-live-dot { animation: none; }
+  *, *::before, *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
 }
 
+/* Safe-area padding for iOS bottom bar */
 .safe-pb {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }

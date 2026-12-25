@@ -1,128 +1,80 @@
 # Stage 2 — Visual Product Foundation Implementation Plan
 
-**Status:** Ready for Execution  
+**Status:** Revised for **Cricbuzz Pastel** v2.0  
 **Date:** 2026-12-26  
 **Spec Reference:** [`spec.md`](./spec.md)  
 **Target Workspace:** `apps/web` (`@krikbuzz/web`)
 
 ---
 
-## 1. Architecture & File Layout
+## 1. Audit Summary of Current Redesign State
 
-All Stage 2 code lives cleanly inside `apps/web/` with **zero changes** to `apps/api/`, database schema, or backend wiring. Existing `@krikbuzz/shared` types are imported directly via the workspace path alias (`@krikbuzz/shared`).
-
-```text
-apps/web/
-├── app/
-│   ├── globals.css                       # Broadcast Meets Editorial semantic CSS variables + @theme inline
-│   ├── layout.tsx                        # Geist + Geist_Mono, dark green-black root, Krikbuzz Live metadata
-│   └── page.tsx                          # Server entry rendering <MatchCentre />
-├── lib/
-│   ├── utils.ts                          # cn() class merging helper (clsx + tailwind-merge or lightweight fallback)
-│   └── mock-match.ts                     # Centralized typed mock dataset reusing @krikbuzz/shared contracts
-└── components/
-    ├── ui/                               # shadcn/ui-style accessible primitives
-    │   ├── avatar.tsx
-    │   ├── badge.tsx
-    │   ├── button.tsx
-    │   ├── card.tsx
-    │   ├── input.tsx
-    │   ├── separator.tsx
-    │   ├── skeleton.tsx
-    │   └── tabs.tsx                      # Keyboard-accessible tablist/tab/tabpanel (arrow keys + ARIA)
-    └── match-centre/
-        ├── types.ts                      # View-model & UI state types extending @krikbuzz/shared
-        ├── ball-style.ts                 # Shared semantic styling map for ball outcome pills
-        ├── state-views.tsx               # Reusable Loading, Empty, and Error blocks
-        ├── connection-status.tsx         # ConnectionBadge + ConnectionBanner (Live/Reconnecting/Offline/Stale)
-        ├── app-shell.tsx                 # TopNav (desktop), CompactScoreBar + MobileTabBar (mobile), PreviewControls
-        ├── match-header.tsx              # MatchHeader (editorial masthead + innings switcher)
-        ├── scoreboard.tsx                # Scoreboard (hero tabular score, CRR/RRR, target bar, crease strip)
-        ├── player-stats.tsx              # PlayerStats (At Crease + Full Batting/Bowling scorecard)
-        ├── recent-overs.tsx              # RecentOvers (over-by-over rhythm strip & ball pills)
-        ├── ball-timeline.tsx             # BallTimeline (seq, over.ball, outcome, running score, filters)
-        ├── commentary-feed.tsx           # CommentaryFeed (single-line AI commentary + pending state)
-        ├── prediction-panel.tsx          # PredictionPanel (0-5, 6-10, 11+, open/locked/submitted/settled)
-        ├── leaderboard-table.tsx         # LeaderboardTable (public-safe, signed-in highlight)
-        ├── fan-chat.tsx                  # FanChat (plain-text, rate limit hint, mock 422/429 feedback)
-        ├── ask-match-panel.tsx           # AskMatchPanel (grounded mock Q&A + refusal state)
-        ├── auth-modal.tsx                # Lightweight mock Sign in / Sign up dialog (switches to Mohan)
-        └── match-centre.tsx              # Client orchestrator wiring mock state, views & interactions
-```
+Reviewed all staged/unstaged changes in `apps/web/` and `tests/`:
+- **Strong foundation already done:**
+  - `globals.css` cleanly defines the full **Cricbuzz Pastel** light palette (`#F8F9FF`, `#FFFFFF`, `#00437E`, 6 pastel fills, semantic status colors).
+  - `MatchFeed` (`match-feed.tsx`) looks cohesive with pastel outer cards, white inner score boxes, white chase equation pills, and format/status filter chips.
+  - `MobileTabBar` uses a crisp centered floating pill (`Matches | Scorecard | Fans | Ask AI`) with pastel-sky active icon capsule.
+  - Tests were upgraded to **Vitest v5.1.2** (`pnpm test`, `test:stage1`, `test:stage2`, `test:coverage`).
+- **Issues & missing pieces to fix right now:**
+  1. `prediction-panel.tsx:119` — raw JSX text `/* Bucket selector — large, thumb-friendly */` renders visibly on screen.
+  2. `layout.tsx` — still carries dark mode attributes (`className="... dark"`, `themeColor: "#070d0a"`, `colorScheme: "dark"`).
+  3. **Disjointed mock data:** `MatchFeed` hardcodes `m1` as `IND 184/4` (`Need 14 in 10`), conflicting with `MOCK_DATASET` (`IND 142/4 (14.3)`, `Need 45 in 33`).
+  4. **Mobile navigation gap:** On mobile `Matches` tab, `MatchFeed` cards aren't clickable, leaving **no mobile path** to reach `BallTimeline` or `PredictionPanel`!
+  5. **Desktop multi-match awareness:** Desktop ignores `MatchFeed` completely and lacks a `Matches` tab or compact pastel match-switcher ticker strip.
+  6. **State coverage & token consistency:**
+     - `MatchFeed` doesn't handle `viewState` (`loading`/`empty`/`error`).
+     - Hardcoded `#FEF3C7`, `#FCD34D`, `#FDEFD8`, `#F5C98A` remain in `connection-status.tsx`, `prediction-panel.tsx`, `fan-chat.tsx`, `ask-match-panel.tsx`.
+     - Mobile top bar hides `ConnectionBadge` (`hidden sm:block`) even when degraded (`Reconnecting`/`Offline`/`Stale`).
+     - `PreviewDrawer` positioning can be tightened on `390px` screens (`fixed inset-x-3 top-16 sm:absolute`).
+     - `MobileTabBar` puts `safe-pb` inside the floating pill instead of offsetting `bottom`.
+     - `MatchHeader` uses `variant="live"` on the static `T20` format pill.
+     - `BallTimeline`, `RecentOvers`, `CommentaryFeed`, `LeaderboardTable`, `FanChat`, `AskMatchPanel` should carry subtle pastel accent headers/chips to harmonize completely with `MatchFeed` + `Scoreboard` + `PredictionPanel`.
+  7. **Failing Stage 2 Vitest assertions:** `visual-system.test.ts` and `components-and-a11y.test.ts` still assert the old dark tokens and `"Feed"` tab label.
 
 ---
 
-## 2. Key Technical Decisions
+## 2. Implementation Tasks
 
-| Decision | Choice | Rationale |
-| :--- | :--- | :--- |
-| **Fonts & Offline Build Safety** | Keep `Geist` + `Geist_Mono` (already configured in `layout.tsx`), tune editorial weights/tracking + `tabular-nums`. | Avoids network download failure for new `next/font/google` families while preserving crisp broadcast + editorial hierarchy. |
-| **Icons & Class Utilities** | Attempt `pnpm --filter @krikbuzz/web add lucide-react clsx tailwind-merge`; if registry is unreachable in sandbox, provide minimal inline SVG icon module + zero-dependency `cn()` helper so builds never block. | Guarantees clean execution while following shadcn/ui conventions. |
-| **Next.js 16 Compatibility** | Keep `cacheComponents: true` & `partialPrefetching: true` untouched; keep `app/page.tsx` a clean Server Component mounting the interactive client `<MatchCentre />`. No `new Date()` / `Math.random()` during SSR initial render (all mock timestamps are static ISO strings). | Prevents Next.js 16 prerender / hydration warnings and matches `AGENTS.md`. |
-| **Mock Data Contract Fidelity** | Import `BallEvent`, `ScoreSnapshot`, `PredictionBucket`, `LeaderboardEntry`, `ChatMessage`, `MatchStatus`, `PublicUser`, `AskResponse`, `ExtraType`, `WicketType` directly from `@krikbuzz/shared`. Build the mock ball timeline programmatically with a pure helper validating exact cricket math (legal balls only for overs, exact running score & CRR). | Guarantees zero contract drift when Stage 3/4/5 swap mock data for real REST/WS. |
-| **Stage 2 Preview Controls** | Provide a discreet, compact `"Preview"` popover/bar inside the app shell allowing instant switching of: (a) Connection state (`Live`, `Reconnecting`, `Offline`, `Stale`), (b) View state (`Ready`, `Loading`, `Empty`, `Error`), (c) Auth state (`Anonymous` / `Mohan`), and (d) Prediction state (`Open` / `Locked` / `Settled`). | Makes all M7 states trivially reviewable without cluttering the authentic fan experience. |
-| **Mobile-First Independence** | Use responsive Tailwind breakpoints with a genuinely distinct mobile layout below `lg` (`1024px`): compact `48px` top bar, pinned mini-score strip, thumb-friendly `Feed | Scorecard | Fans | Ask` fixed bottom tab bar, and inline large-target `PredictionPanel` inside `Feed`. | Directly satisfies `spec.md` §3.2 and `brief.md` §9 rather than vertically stacking desktop columns. |
-| **XSS-Safe Chat Rendering** | Render all `ChatMessage.text` and user-submitted Ask/Chat inputs strictly as React text nodes (never `dangerouslySetInnerHTML`). | Enforces `FR-24` from day one. |
+### Task 1 — Root Theme, Bug Fixes & Semantic Token Cleanup
+- Update `apps/web/app/layout.tsx` to light mode (`colorScheme: "light"`, `themeColor: "#F8F9FF"`, remove `dark` class, update selection styling).
+- Fix raw JSX comment in `prediction-panel.tsx` and use semantic pastel tokens (`bg-pastel-butter`, `border-six-border`).
+- Replace leftover hardcoded hexes in `connection-status.tsx`, `fan-chat.tsx`, `ask-match-panel.tsx` with semantic pastel tokens (`bg-pastel-butter`, `bg-pastel-peach`, `border-six-border`, `border-secondary-border`).
+- Update `match-header.tsx` format badge to `variant="outline"` so `variant="live"` stays reserved for live status.
+- Refine `app-shell.tsx`:
+  - Show `ConnectionBadge` on mobile **whenever state !== `"live"`** (or always on `sm+`).
+  - Fix `PreviewDrawer` mobile positioning (`fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-72`).
+  - Fix `MobileTabBar` floating pill bottom safe-area offset.
+  - Add desktop `Matches` nav tab (`Matches | Live Match | Leaderboard`) and compact pastel `MatchTickerStrip` component for quick switching on `lg+`.
 
----
+### Task 2 — Unify Mock Data & Make `MatchFeed` Interactive
+- Export `MATCH_CARDS` (`MatchCardItemData[]`) from `apps/web/lib/mock-match.ts` deriving the featured `demo` match card directly from `MOCK_DATASET.match` + live `ScoreSnapshot` so `IND 142/4 (14.3)` stays 100% consistent everywhere!
+- Upgrade `apps/web/components/match-centre/match-feed.tsx`:
+  - Accept `matches`, `activeMatchId`, `onSelectMatch`, `viewState`, `onRetry`.
+  - Responsive pastel grid: `grid-cols-1 sm:grid-cols-2 xl:grid-cols-3` (1-col phone, 2-col tablet, 3-col desktop).
+  - Full `loading` (pastel card skeletons), `empty`, and `error` states.
+  - Clickable live featured card (`"Open Live Centre →"`) with clear focus-visible outline and `aria-current` indicator for the active match; non-demo matches display clean mock preview toast/note or disabled cue so users understand only `demo` has ball-by-ball mock data.
 
-## 3. Ordered Implementation Sequence
+### Task 3 — Wire Mobile Discovery ↔ Live Feed & Desktop Bigger-Screen Layout
+- Update `apps/web/components/match-centre/match-centre.tsx`:
+  - **Mobile (`< lg`):**
+    - `mobileTab === "feed"`: defaults to `MatchFeed` discovery view (or Live Match detail once tapped, showing `"← All Matches"` back button + `MobileScoreStrip` + `Scoreboard` + `RecentOvers` + one-handed `PredictionPanel` + `BallTimeline`).
+    - Featured live match card navigates directly into the live feed on click; switching to `Scorecard`, `Fans`, or `Ask AI` always keeps `MobileScoreStrip` pinned.
+  - **Desktop (`lg+`):**
+    - `Matches` tab renders the spacious **3-column pastel `MatchFeed` grid** (`max-w-[1400px]`).
+    - `Live Match` tab renders the compact **pastel Multi-Match Ticker Strip** + `MatchHeader` + `Scoreboard` (pastel-sky hero) + `8/4` broadcast workspace (`RecentOvers`, `PlayerStats`, `BallTimeline` | `PredictionPanel` peach, Community Dock `Board | Chat | Ask AI`, `CommentaryFeed`).
+    - `Leaderboard` tab renders `LeaderboardTable` (8 cols) + `PredictionPanel` + `CommentaryFeed` (4 cols).
+    - Keep `max-w-[1400px]` for balanced 1440px breathing room.
 
-### Step 1 — Dependencies & Visual System
-- Check/install `lucide-react`, `clsx`, `tailwind-merge` in `@krikbuzz/web` (with offline-safe fallback if sandbox blocks registry).
-- Update `apps/web/app/globals.css` with **Broadcast Meets Editorial** semantic CSS variables, Tailwind v4 `@theme inline` mappings, tabular-numerals utility, subtle scrollbar styling, focus-visible ring rule, and `prefers-reduced-motion` safeguards.
-- Update `apps/web/app/layout.tsx` metadata (`Krikbuzz Live — Real-Time Cricket Match Centre`), `viewport` themeColor (`#070d0a`), and dark root canvas classes.
+### Task 4 — Cohesive Pastel Polish Across Remaining Panels
+- Subtle pastel header tints & crisp white inner wells where they enhance clarity without lowering table legibility:
+  - `RecentOvers`: white card, `bg-surface-elevated` header, current over highlighted in `bg-pastel-sky`, ball chips cleanly pastel-coded.
+  - `CommentaryFeed`: soft `bg-pastel-periwinkle/35` header tint with `IconSparkles` pill.
+  - `LeaderboardTable`: subtle `bg-pastel-butter/35` header tint, crisp white table body, podium `#1` badge accent.
+  - `FanChat`: subtle `bg-pastel-mint/35` header tint, crisp white message stream, soft `bg-surface-elevated` composer.
+  - `AskMatchPanel`: subtle `bg-pastel-periwinkle/35` header tint, rounded-xl prompt chips, pastel-butter refusal card.
 
-**Gate:** Visual token CSS compiles cleanly with zero Tailwind v4 warnings.
-
-### Step 2 — UI Primitives & Centralized Mock Dataset
-- Create `apps/web/lib/utils.ts` (`cn`).
-- Create shadcn/ui-style primitives in `apps/web/components/ui/` (`button`, `badge`, `card`, `input`, `tabs`, `skeleton`, `separator`, `avatar`).
-- Create `apps/web/components/match-centre/types.ts` extending `@krikbuzz/shared`.
-- Create `apps/web/lib/mock-match.ts` with a realistic T20 chase (`IND` chasing `AUS` `187`, `demo` match ID):
-  - Complete **Innings 1** summary (`AUS 186/6 in 20.0 ov`) with batting/bowling scorecard.
-  - Active **Innings 2** (`IND` in progress at `14.3` overs, covering overs 11–15 ball-by-ball with real extras: `wide`, `no_ball`, `bye`, `leg_bye`, boundaries `4`, sixes `6`, wickets `caught` & `bowled`, pending commentary `commentary: null` on latest balls, and exact running `ScoreSnapshot` computed via a pure cricket-math builder).
-  - Settled prediction history (`Over 14`) + open prediction window (`Over 16`).
-  - `LeaderboardEntry[]` (top standings + signed-in fan `Mohan` cleanly tracked with zero emails).
-  - `ChatMessage[]` (realistic match banter, plain-text XSS test string safety).
-  - Curated `AskMatch` Q&A map including grounded stats answers and explicit refusal responses for unsupported/future/off-topic questions.
-
-**Gate:** TypeScript strict check passes on `lib/mock-match.ts` and `components/ui/*`.
-
-### Step 3 — Core Shell, Status & Score Components
-- Create `ball-style.ts`, `state-views.tsx`, `connection-status.tsx`.
-- Create `app-shell.tsx` (desktop sticky top bar + mobile compact bar + pinned mini-score strip + bottom `Feed | Scorecard | Fans | Ask` tab bar + discreet Stage 2 Preview control).
-- Create `match-header.tsx` and `scoreboard.tsx`.
-
-### Step 4 — Domain Data & Interactive Panels
-- Create `recent-overs.tsx` and `player-stats.tsx`.
-- Create `ball-timeline.tsx` (with `All / Boundaries / Wickets` filter + `seq` tags) and `commentary-feed.tsx` (with non-blocking pending state).
-- Create `prediction-panel.tsx` (`0-5`, `6-10`, `11+`, open/locked/submitted/settled, exact/adjacent legend, offline/anon guards).
-- Create `leaderboard-table.tsx`.
-- Create `fan-chat.tsx` (composer, char count, rate-limit `5 / 10s` client preview, moderation rejection `422` demo preview, offline/anon guards).
-- Create `ask-match-panel.tsx` (quick prompt chips, loading shimmer, grounded answer citing `seq`, explicit refusal card, offline/anon guards).
-- Create `auth-modal.tsx` (clean mock sign-in/sign-up switching between Anonymous and `Mohan`).
-
-### Step 5 — Orchestration & Route Wiring
-- Create `match-centre.tsx` tying all components together with smooth client state, keyboard-accessible tabs, `aria-live` status announcements, and zero backend calls.
-- Update `apps/web/app/page.tsx` to render `<MatchCentre />`.
-
-**Gate:** `pnpm --filter @krikbuzz/web lint` and `pnpm build` pass cleanly.
-
-### Step 6 — Accessibility, Responsive Review & Roadmap Update
-- Inspect code paths for:
-  - Keyboard navigation (`Tab`, `Enter`, `Space`, arrow keys on tabs, Escape to close modal/popover).
-  - ARIA landmarks, labels, `aria-pressed`, `aria-live="polite"`, skip-to-content link.
-  - Responsive layout rules at `1440px` desktop and `390px` mobile (no fixed widths overflowing `390px`, table horizontal containment, `>=44px` mobile tap targets, safe-area inset bottom bar).
-  - Verify live build serves HTTP `200` with clean SSR HTML (and run any available headless check).
-- Run `pnpm lint && pnpm build` from repo root.
-- Update `phase-task-list.md` Stage 2 checkboxes truthfully (marking completed engineering tasks `[x]`, leaving external Figma wireframe tasks honest/annotated).
-
----
-
-## 4. Open Questions & Assumptions Carried Forward
-
-- **Manual Figma Wireframes (`phase-task-list.md` §2.1):** Implemented directly in code per this spec/plan using ESPNcricinfo/SofaScore/The Athletic information-density principles; external Figma links remain unchecked unless supplied by the user.
-- **Ask the Match Auth (`ASM-02` / `UQ-02`):** Preview defaults to prompting Sign in when Anonymous, matching `ASM-02`, with instant one-click mock sign-in as `Mohan` to try it.
-- **Live Tick Simulation in Stage 2:** Optional single "Advance ball (mock)" control in the Preview drawer lets reviewers experience in-place `commentary` arrival and `seq` increment without introducing any backend or WebSocket dependency.
-- **Typography:** Using `Geist` + `Geist_Mono` (offline-safe, already configured) with strong editorial scale, tight display tracking, and global `tabular-nums`.
+### Task 5 — Update Vitest Suite & Verify
+- Update `tests/stage-2-visual-foundation/visual-system.test.ts` to assert the **Cricbuzz Pastel** light palette, pastel spectrum tokens, `themeColor: "#F8F9FF"`, and absence of stale `dark` root class.
+- Update `tests/stage-2-visual-foundation/components-and-a11y.test.ts` to assert `Matches | Scorecard | Fans | Ask AI`, `MatchFeed` integration, zero raw JSX comments (`/* ... */` outside braces), zero hardcoded `#FEF3C7`/`#FCD34D` drift, and accessibility primitives.
+- Add assertion in `tests/stage-2-visual-foundation/mock-dataset.test.ts` verifying featured `MatchFeed` card matches `MOCK_DATASET` score/overs/equation dynamically.
+- Run `pnpm test && pnpm lint && pnpm build`.

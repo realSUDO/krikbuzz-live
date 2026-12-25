@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   getBallAriaDescription,
@@ -44,19 +43,19 @@ export function BallTimeline({
   });
 
   return (
-    <Card>
-      <CardHeader className="flex-wrap gap-2">
+    <Card tone="sky" className="bg-pastel-sky/75">
+      <CardHeader className="flex-wrap gap-2.5">
         <div className="flex items-center gap-2">
           <CardTitle>Ball-by-Ball &amp; Commentary</CardTitle>
-          <Badge variant="neutral" className="font-mono tabular-nums">
-            {balls.length} balls
-          </Badge>
+          <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-[11px] font-bold text-foreground-muted shadow-xs tabular-nums">
+            {balls.length}
+          </span>
         </div>
 
         <div
           role="group"
           aria-label="Filter deliveries"
-          className="inline-flex items-center gap-1"
+          className="inline-flex items-center gap-1 rounded-full bg-surface p-1 shadow-xs"
         >
           {FILTERS.map((f) => {
             const active = filter === f.value;
@@ -67,12 +66,12 @@ export function BallTimeline({
                 aria-pressed={active}
                 onClick={() => onFilterChange(f.value)}
                 className={cn(
-                  "rounded-sm border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors",
+                  "rounded-full px-3 py-1 text-[11px] font-bold whitespace-nowrap transition-colors",
                   active && f.value === "wickets"
-                    ? "border-wicket-border bg-wicket-soft text-wicket"
+                    ? "bg-wicket text-white"
                     : active
-                      ? "border-lime-border bg-lime-soft text-lime"
-                      : "border-border bg-surface-sunken text-foreground-muted hover:text-foreground"
+                      ? "bg-lime text-lime-foreground"
+                      : "text-foreground-muted hover:text-foreground"
                 )}
               >
                 {f.label}
@@ -82,78 +81,69 @@ export function BallTimeline({
         </div>
       </CardHeader>
 
-      <div className="p-0">
+      <div className="px-4 pb-4">
         {viewState === "loading" && (
-          <div className="p-4">
+          <div className="rounded-xl bg-surface p-3.5 shadow-xs">
             <ListSkeleton rows={6} />
           </div>
         )}
         {viewState === "error" && (
-          <div className="p-4">
-            <SectionError
-              title="Delivery feed unavailable"
-              description="Could not fetch sequenced balls. Reconnect will replay from your last received sequence number."
-              onRetry={onRetry}
-            />
-          </div>
+          <SectionError
+            title="Delivery feed unavailable"
+            description="Could not fetch sequenced balls. Reconnect will replay from last received sequence."
+            onRetry={onRetry}
+          />
         )}
         {viewState === "empty" && (
-          <div className="p-4">
-            <SectionEmpty
-              title="Waiting for first delivery"
-              description="Each committed ball appears here in strict sequence order with grounded AI commentary."
-            />
-          </div>
+          <SectionEmpty
+            title="Waiting for first delivery"
+            description="Each ball appears here in strict sequence order with AI commentary."
+          />
         )}
 
         {viewState === "ready" && filtered.length === 0 && (
-          <div className="p-4">
-            <SectionEmpty
-              title={`No ${filter} in recent deliveries`}
-              description="Switch back to All Balls to view the complete delivery sequence."
-              actionLabel="Show all balls"
-              onAction={() => onFilterChange("all")}
-            />
-          </div>
+          <SectionEmpty
+            title={`No ${filter} in recent deliveries`}
+            description="Switch back to All Balls to view the complete delivery sequence."
+            actionLabel="Show all balls"
+            onAction={() => onFilterChange("all")}
+          />
         )}
 
         {viewState === "ready" && filtered.length > 0 && (
-          <ol
-            aria-label="Ball by ball delivery timeline"
-            className="divide-y divide-border/80"
-          >
+          <ol aria-label="Ball by ball delivery timeline" className="space-y-2.5">
             {filtered.map((ball, index) => {
               const prevBall = filtered[index - 1];
               const showOverHeader =
                 filter === "all" && (!prevBall || prevBall.over !== ball.over);
 
               return (
-                <li
-                  key={ball.seq}
-                  className={cn(
-                    "transition-colors hover:bg-surface-elevated/45",
-                    ball.isWicket && "bg-wicket-soft/30"
-                  )}
-                >
+                <li key={ball.seq} className="space-y-2">
                   {showOverHeader && (
-                    <div className="flex items-center justify-between border-b border-border/60 bg-surface-sunken px-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-foreground-subtle tabular-nums">
+                    <div className="flex items-center justify-between rounded-full bg-surface/80 px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground-muted tabular-nums">
                       <span>Over {ball.over}</span>
-                      <span className="font-mono text-foreground-muted">
+                      <span className="font-mono text-foreground">
                         {ball.bowler} · {ball.score.runs}/{ball.score.wickets}
                       </span>
                     </div>
                   )}
 
-                  <article className="flex gap-3 px-4 py-3 sm:gap-4">
-                    {/* Over.Ball & Outcome Chip */}
+                  <article
+                    className={cn(
+                      "flex gap-3 rounded-xl px-3.5 py-3 shadow-xs sm:gap-4",
+                      ball.isWicket
+                        ? "bg-pastel-rose ring-1 ring-wicket-border"
+                        : "bg-surface"
+                    )}
+                  >
                     <div className="flex w-11 shrink-0 flex-col items-center gap-1.5">
-                      <span className="font-mono text-[11px] font-medium text-foreground-muted tabular-nums">
+                      <span className="font-mono text-[11px] font-semibold text-foreground-muted tabular-nums">
                         {ball.over - 1}.{ball.ballInOver}
                       </span>
                       <span
                         aria-label={getBallAriaDescription(ball)}
                         className={cn(
-                          "inline-flex h-7 min-w-8 items-center justify-center rounded-sm border px-1.5 font-mono text-xs tabular-nums",
+                          "inline-flex h-7 min-w-8 items-center justify-center rounded-lg border px-1.5 font-mono text-xs tabular-nums",
                           getBallChipClasses(ball)
                         )}
                       >
@@ -161,27 +151,28 @@ export function BallTimeline({
                       </span>
                     </div>
 
-                    {/* Delivery Details & AI Commentary */}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                        <p className="text-xs font-medium text-foreground">
+                        <p className="text-xs font-bold text-foreground">
                           <span>{ball.bowler}</span>
-                          <span className="mx-1.5 text-foreground-subtle">to</span>
+                          <span className="mx-1.5 font-normal text-foreground-subtle">
+                            to
+                          </span>
                           <span>{ball.batter}</span>
                           {ball.isWicket && ball.wicketType && (
-                            <span className="ml-2 rounded-sm bg-wicket-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-wicket">
+                            <span className="ml-2 rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-wicket">
                               {ball.wicketType.replace("_", " ")}
                             </span>
                           )}
                           {!ball.isLegal && (
-                            <span className="ml-2 rounded-sm bg-lime-soft px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-lime">
+                            <span className="ml-2 rounded-full bg-pastel-sky px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-lime">
                               {ball.extraType === "no_ball" ? "No Ball" : "Wide"}
                             </span>
                           )}
                         </p>
 
-                        <div className="flex items-center gap-2 font-mono text-[11px] text-foreground-subtle tabular-nums">
-                          <span>seq #{ball.seq}</span>
+                        <div className="flex items-center gap-1.5 font-mono text-[10px] text-foreground-subtle tabular-nums">
+                          <span>#{ball.seq}</span>
                           <span aria-hidden="true">·</span>
                           <span>{formatClockTime(ball.createdAt)}</span>
                         </div>
@@ -194,18 +185,12 @@ export function BallTimeline({
                         />
                       </div>
 
-                      <div className="mt-1.5 flex items-center gap-3 text-[11px] text-foreground-subtle tabular-nums">
-                        <span>
-                          Score:{" "}
-                          <strong className="font-mono font-medium text-foreground-muted">
-                            {ball.score.runs}/{ball.score.wickets}
-                          </strong>
+                      <div className="mt-2 flex items-center gap-2 text-[11px] tabular-nums">
+                        <span className="rounded-full bg-surface-sunken px-2 py-0.5 font-mono font-semibold text-foreground-muted">
+                          {ball.score.runs}/{ball.score.wickets}
                         </span>
-                        <span>
-                          CRR{" "}
-                          <strong className="font-mono font-medium text-foreground-muted">
-                            {ball.score.runRate.toFixed(2)}
-                          </strong>
+                        <span className="font-mono text-foreground-subtle">
+                          CRR {ball.score.runRate.toFixed(2)}
                         </span>
                       </div>
                     </div>

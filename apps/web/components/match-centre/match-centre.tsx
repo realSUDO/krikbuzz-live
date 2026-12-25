@@ -20,12 +20,19 @@ import { CommentaryFeed } from "@/components/match-centre/commentary-feed";
 import { ConnectionBanner } from "@/components/match-centre/connection-status";
 import { FanChat } from "@/components/match-centre/fan-chat";
 import { LeaderboardTable } from "@/components/match-centre/leaderboard-table";
+import {
+  MatchFeed,
+  MatchTickerStrip,
+} from "@/components/match-centre/match-feed";
 import { MatchHeader } from "@/components/match-centre/match-header";
 import { PlayerStats } from "@/components/match-centre/player-stats";
 import { PredictionPanel } from "@/components/match-centre/prediction-panel";
 import { RecentOvers } from "@/components/match-centre/recent-overs";
 import { Scoreboard } from "@/components/match-centre/scoreboard";
-import { ScoreboardSkeleton, SectionError } from "@/components/match-centre/state-views";
+import {
+  ScoreboardSkeleton,
+  SectionError,
+} from "@/components/match-centre/state-views";
 import type {
   BallDetail,
   BallFilter,
@@ -37,6 +44,7 @@ import type {
   ViewState,
 } from "@/components/match-centre/types";
 import {
+  buildMatchFeedCards,
   MOCK_DATASET,
   recomputeOversFromBalls,
 } from "@/lib/mock-match";
@@ -44,6 +52,9 @@ import {
 export function MatchCentre() {
   const [desktopTab, setDesktopTab] = useState<DesktopNavTab>("match");
   const [mobileTab, setMobileTab] = useState<MobileNavTab>("feed");
+  // Mobile `Matches` tab toggles between discovery list (`MatchFeed`) and active live feed
+  const [mobileShowLiveDetail, setMobileShowLiveDetail] = useState(false);
+
   const [railTab, setRailTab] = useState<RailTab>("leaderboard");
   const [mobileFansSubTab, setMobileFansSubTab] = useState<"chat" | "leaderboard">("chat");
 
@@ -96,16 +107,34 @@ export function MatchCentre() {
     liveInningsList.find((i) => i.innings === selectedInnings) ??
     currentInningsSummary;
 
-  const recentOvers = useMemo(() => recomputeOversFromBalls(balls), [balls]);
+  const matchCards = useMemo(
+    () => buildMatchFeedCards(activeScore),
+    [activeScore]
+  );
 
+  const recentOvers = useMemo(() => recomputeOversFromBalls(balls), [balls]);
   const canAdvanceBall = upcomingIdx < MOCK_DATASET.upcomingBalls.length;
+
+  function handleSelectMatch(matchId: string) {
+    if (matchId !== MOCK_DATASET.match.id) return;
+    setDesktopTab("match");
+    setMobileTab("feed");
+    setMobileShowLiveDetail(true);
+    setLiveAnnouncement(`Opened live match centre for ${MOCK_DATASET.match.title}.`);
+  }
+
+  function handleMobileTabChange(next: MobileNavTab) {
+    setMobileTab(next);
+    if (next !== "feed") {
+      setMobileShowLiveDetail(false);
+    }
+  }
 
   function handleAdvanceBall() {
     if (!canAdvanceBall) return;
     const nextBall = MOCK_DATASET.upcomingBalls[upcomingIdx];
 
     setBalls((prev) => {
-      // Simulate async AI commentary settling for the previous pending balls in-place
       const enriched = prev.map((b) =>
         b.commentary === null
           ? {
@@ -160,6 +189,9 @@ export function MatchCentre() {
     setLiveAnnouncement(`Reconnected live at sequence number ${lastSeq}.`);
   }
 
+  const showMobileHero = mobileTab !== "feed" || mobileShowLiveDetail;
+  const showDesktopHero = desktopTab !== "matches";
+
   return (
     <div className="flex min-h-screen flex-col">
       {/* Screen-reader live region for score & reconnect updates */}
@@ -184,12 +216,14 @@ export function MatchCentre() {
         onSignOut={() => setCurrentUser(null)}
       />
 
-      {/* Mobile-only pinned mini scoreboard */}
-      <MobileScoreStrip match={liveMatchMeta} innings={currentInningsSummary} />
+      {/* Mobile-only pinned mini scoreboard on live match / detail tabs */}
+      {showMobileHero && (
+        <MobileScoreStrip match={liveMatchMeta} innings={currentInningsSummary} />
+      )}
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-[1360px] flex-1 px-3.5 pt-4 pb-24 sm:px-6 lg:py-6 lg:pb-10"
+        className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 pb-28 sm:px-6 lg:py-6 lg:pb-10"
       >
         <div className="space-y-4 lg:space-y-5">
           {/* Connection degradation banner (Reconnecting / Offline / Stale) */}
@@ -200,35 +234,90 @@ export function MatchCentre() {
             onReconnect={handleReconnect}
           />
 
-          {/* Match Header & Hero Scoreboard */}
-          {viewState === "loading" ? (
-            <ScoreboardSkeleton />
-          ) : viewState === "error" ? (
-            <SectionError
-              title="Match centre could not load"
-              description="Unable to reach the match snapshot. Use Retry or switch States back to Ready."
-              onRetry={() => setViewState("ready")}
+          {/* Desktop Multi-Match Ticker Strip (only on Live Match / Leaderboard) */}
+          {showDesktopHero && (
+            <MatchTickerStrip
+              matches={matchCards}
+              activeMatchId={liveMatchMeta.id}
+              onSelectMatch={handleSelectMatch}
             />
-          ) : (
-            <div className="space-y-3.5 lg:space-y-4">
-              <MatchHeader
-                match={liveMatchMeta}
-                inningsList={liveInningsList}
-                selectedInnings={selectedInnings}
-                onSelectInnings={setSelectedInnings}
-              />
-              <Scoreboard
-                match={liveMatchMeta}
-                innings={selectedInningsSummary}
-                connectionState={connectionState}
-              />
+          )}
+
+          {/* Match Header & Pastel-Sky Hero Scoreboard */}
+          {(showMobileHero || showDesktopHero) && (
+            <div
+              className={
+                showMobileHero && !showDesktopHero
+                  ? "lg:hidden"
+                  : !showMobileHero && showDesktopHero
+                    ? "hidden lg:block"
+                    : "block"
+              }
+            >
+              {mobileTab === "feed" && mobileShowLiveDetail && (
+                <button
+                  type="button"
+                  onClick={() => setMobileShowLiveDetail(false)}
+                  className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 text-xs font-bold text-lime shadow-xs transition-colors hover:bg-pastel-sky lg:hidden"
+                >
+                  <span aria-hidden="true">←</span>
+                  Back to Feed
+                </button>
+              )}
+
+              {viewState === "loading" ? (
+                <ScoreboardSkeleton />
+              ) : viewState === "error" ? (
+                <SectionError
+                  title="Match centre could not load"
+                  description="Unable to reach the match snapshot. Use Retry or switch States back to Ready."
+                  onRetry={() => setViewState("ready")}
+                />
+              ) : (
+                <div className="space-y-3.5 lg:space-y-4">
+                  <MatchHeader
+                    match={liveMatchMeta}
+                    inningsList={liveInningsList}
+                    selectedInnings={selectedInnings}
+                    onSelectInnings={setSelectedInnings}
+                  />
+                  <Scoreboard
+                    match={liveMatchMeta}
+                    innings={selectedInningsSummary}
+                    connectionState={connectionState}
+                  />
+                </div>
+              )}
             </div>
           )}
 
           {/* ================= DESKTOP VIEW (lg+) ================= */}
           <div className="hidden lg:block">
-            {desktopTab === "leaderboard" ? (
-              <div className="grid grid-cols-12 gap-5">
+            {desktopTab === "matches" ? (
+              <div className="space-y-4">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                    Live Cricket Feed
+                  </h1>
+                  <p className="mt-1 text-sm text-foreground-muted">
+                    Live scores first, quick match pulse in the middle, and upcoming fixtures below.
+                  </p>
+                </div>
+                <MatchFeed
+                  matches={matchCards}
+                  liveMatchMeta={liveMatchMeta}
+                  currentInnings={currentInningsSummary}
+                  balls={balls}
+                  predictionWindow={MOCK_DATASET.predictionWindow}
+                  submittedBucket={submittedBucket}
+                  activeMatchId={liveMatchMeta.id}
+                  onSelectMatch={handleSelectMatch}
+                  viewState={viewState}
+                  onRetry={() => setViewState("ready")}
+                />
+              </div>
+            ) : desktopTab === "leaderboard" ? (
+              <div className="grid grid-cols-12 items-start gap-5">
                 <div className="col-span-8">
                   <LeaderboardTable
                     entries={MOCK_DATASET.leaderboard}
@@ -237,7 +326,7 @@ export function MatchCentre() {
                     onRetry={() => setViewState("ready")}
                   />
                 </div>
-                <div className="col-span-4 space-y-5">
+                <aside className="col-span-4 space-y-5 lg:sticky lg:top-[72px]">
                   <PredictionPanel
                     windowInfo={MOCK_DATASET.predictionWindow}
                     submittedBucket={submittedBucket}
@@ -255,7 +344,7 @@ export function MatchCentre() {
                     onRetry={() => setViewState("ready")}
                     limit={4}
                   />
-                </div>
+                </aside>
               </div>
             ) : (
               <div className="grid grid-cols-12 items-start gap-5">
@@ -283,7 +372,7 @@ export function MatchCentre() {
                 {/* Sticky Right Rail (4 cols) */}
                 <aside
                   aria-label="Predictions and fan interaction"
-                  className="col-span-4 space-y-5"
+                  className="col-span-4 space-y-5 lg:sticky lg:top-[72px]"
                 >
                   <PredictionPanel
                     windowInfo={MOCK_DATASET.predictionWindow}
@@ -297,9 +386,18 @@ export function MatchCentre() {
                     overrideStatus={predictionOverride}
                   />
 
-                  {/* Tabbed Community Dock */}
-                  <Card className="overflow-hidden">
-                    <CardHeader className="p-2.5">
+                  {/* Tabbed Community Dock — pastel tone follows active tab */}
+                  <Card
+                    tone={
+                      railTab === "leaderboard"
+                        ? "butter"
+                        : railTab === "chat"
+                          ? "mint"
+                          : "periwinkle"
+                    }
+                    className="overflow-hidden"
+                  >
+                    <CardHeader className="px-3 pt-3 pb-1">
                       <SegmentedTabs<RailTab>
                         idPrefix="rail"
                         ariaLabel="Community panels"
@@ -385,7 +483,22 @@ export function MatchCentre() {
 
           {/* ================= MOBILE VIEW (< lg) ================= */}
           <div className="space-y-4 lg:hidden">
-            {mobileTab === "feed" && (
+            {mobileTab === "feed" && !mobileShowLiveDetail && (
+              <MatchFeed
+                matches={matchCards}
+                liveMatchMeta={liveMatchMeta}
+                currentInnings={currentInningsSummary}
+                balls={balls}
+                predictionWindow={MOCK_DATASET.predictionWindow}
+                submittedBucket={submittedBucket}
+                activeMatchId={liveMatchMeta.id}
+                onSelectMatch={handleSelectMatch}
+                viewState={viewState}
+                onRetry={() => setViewState("ready")}
+              />
+            )}
+
+            {mobileTab === "feed" && mobileShowLiveDetail && (
               <>
                 <RecentOvers
                   overs={recentOvers}
@@ -393,7 +506,7 @@ export function MatchCentre() {
                   onRetry={() => setViewState("ready")}
                   compact
                 />
-                {/* One-handed prediction access directly in Feed */}
+                {/* One-handed prediction access inside active mobile live feed */}
                 <PredictionPanel
                   windowInfo={MOCK_DATASET.predictionWindow}
                   submittedBucket={submittedBucket}
@@ -494,15 +607,16 @@ export function MatchCentre() {
         </div>
       </main>
 
-      {/* Subtle footer note */}
-      <footer className="hidden border-t border-border py-4 lg:block">
-        <div className="mx-auto flex max-w-[1360px] items-center justify-between px-6 text-[11px] text-foreground-subtle">
+      <footer className="hidden border-t border-border bg-surface py-4 lg:block">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 text-[11px] text-foreground-subtle">
           <span>Krikbuzz Live · Stage 2 Visual Product Foundation</span>
-          <span className="font-mono">Mock data mode · @krikbuzz/shared contracts</span>
+          <span className="font-mono text-foreground-muted">
+            Mock data mode · @krikbuzz/shared contracts
+          </span>
         </div>
       </footer>
 
-      <MobileTabBar value={mobileTab} onChange={setMobileTab} />
+      <MobileTabBar value={mobileTab} onChange={handleMobileTabChange} />
 
       <AuthModal
         open={authModalOpen}

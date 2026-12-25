@@ -13,10 +13,10 @@ export function Avatar({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold tracking-wider select-none",
+        "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wider select-none",
         highlight
-          ? "border-lime-border bg-lime-soft text-lime"
-          : "border-border-strong bg-surface-elevated text-foreground-muted",
+          ? "bg-lime text-lime-foreground shadow-sm"
+          : "border border-border-strong bg-surface-elevated text-foreground-muted",
         className
       )}
     >

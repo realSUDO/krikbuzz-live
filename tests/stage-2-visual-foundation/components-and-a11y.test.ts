@@ -34,6 +34,7 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
       'apps/web/components/match-centre/app-shell.tsx',
       'apps/web/components/match-centre/connection-status.tsx',
       'apps/web/components/match-centre/state-views.tsx',
+      'apps/web/components/match-centre/match-feed.tsx',
       'apps/web/components/match-centre/match-header.tsx',
       'apps/web/components/match-centre/scoreboard.tsx',
       'apps/web/components/match-centre/player-stats.tsx',
@@ -83,9 +84,17 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
       resolve(WEB_DIR, 'components/match-centre/app-shell.tsx'),
       'utf8',
     );
-    for (const label of ['Match', 'Leaderboard', 'Feed', 'Scorecard', 'Fans', 'Ask']) {
+    for (const label of ['Feed', 'Live Match', 'Leaderboard', 'Scorecard', 'Fans', 'Ask AI']) {
       expect(shell, `Missing nav label: ${label}`).toContain(`"${label}"`);
     }
+
+    const feed = readFileSync(
+      resolve(WEB_DIR, 'components/match-centre/match-feed.tsx'),
+      'utf8',
+    );
+    expect(feed).toContain('Live Now');
+    expect(feed).toContain('Quick Check');
+    expect(feed).toContain('Upcoming & Recent');
 
     const prediction = readFileSync(
       resolve(WEB_DIR, 'components/match-centre/prediction-panel.tsx'),
@@ -95,8 +104,21 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
       expect(prediction, `Missing prediction bucket: ${bucket}`).toContain(`"${bucket}"`);
     }
     expect(prediction, 'Mobile bucket buttons must have >=44px touch target').toMatch(
-      /min-h-\[54px\]/,
+      /min-h-\[64px\]/,
     );
+  });
+
+  it('prevents raw JSX comment text and hardcoded stale amber/peach hex drift', () => {
+    const matchCentreFiles = collectSourceFiles(join(WEB_DIR, 'components/match-centre'));
+    for (const file of matchCentreFiles) {
+      const content = readFileSync(file, 'utf8');
+      expect(content, `Hardcoded amber/peach hex in ${file}`).not.toMatch(
+        /#(FEF3C7|FCD34D|FDEFD8|F5C98A)/i,
+      );
+      expect(content, `Raw unbraced JSX comment in ${file}`).not.toMatch(
+        /^\s{10,}\/\*.*\*\/\s*$/m,
+      );
+    }
   });
 
   it('preserves keyboard, ARIA live region, and modal accessibility primitives', () => {
@@ -128,6 +150,20 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
     expect(matchCentre).toMatch(/aria-live="polite"/);
     expect(matchCentre).toMatch(/id="main-content"/);
 
+    // Verify every major tab panel uses the unified Cricbuzz Pastel outer tone
+    for (const [rel, tone] of [
+      ['components/match-centre/player-stats.tsx', 'tone="periwinkle"'],
+      ['components/match-centre/leaderboard-table.tsx', 'tone="butter"'],
+      ['components/match-centre/fan-chat.tsx', 'tone="mint"'],
+      ['components/match-centre/ask-match-panel.tsx', 'tone="periwinkle"'],
+      ['components/match-centre/recent-overs.tsx', 'tone="sky"'],
+      ['components/match-centre/ball-timeline.tsx', 'tone="sky"'],
+      ['components/match-centre/commentary-feed.tsx', 'tone="periwinkle"'],
+      ['components/match-centre/prediction-panel.tsx', 'tone="peach"'],
+    ] as const) {
+      const src = readFileSync(resolve(WEB_DIR, rel), 'utf8');
+      expect(src, `${rel} should use pastel Card ${tone}`).toContain(tone);
+    }
     const leaderboard = readFileSync(
       resolve(WEB_DIR, 'components/match-centre/leaderboard-table.tsx'),
       'utf8',

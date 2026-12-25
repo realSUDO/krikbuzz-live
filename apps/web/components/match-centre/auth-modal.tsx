@@ -50,9 +50,9 @@ export function AuthModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 backdrop-blur-sm sm:items-center sm:p-4"
     >
-      <div className="w-full max-w-sm rounded-lg border border-border-strong bg-surface p-5">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2

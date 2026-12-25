@@ -20,7 +20,7 @@ const STATUS_META: Record<
 > = {
   live: {
     label: "Live",
-    badgeVariant: "lime",
+    badgeVariant: "live",
     bannerTitle: "Connected live",
     bannerBody: (seq, time) => `Synced through seq #${seq} at ${time} UTC.`,
     bannerClass: "",
@@ -30,27 +30,24 @@ const STATUS_META: Record<
     badgeVariant: "reconnecting",
     bannerTitle: "Reconnecting to match feed",
     bannerBody: (seq) =>
-      `Holding last synced ball (seq #${seq}). Any missed deliveries will replay in exact order once connected.`,
-    bannerClass:
-      "border-[rgba(234,179,8,0.35)] bg-reconnecting-soft text-foreground",
+      `Holding last synced ball (seq #${seq}). Missed deliveries replay in exact order once connected.`,
+    bannerClass: "border-six-border bg-pastel-butter text-foreground",
   },
   offline: {
     label: "Offline",
     badgeVariant: "offline",
     bannerTitle: "Offline — showing cached scoreboard",
     bannerBody: (seq, time) =>
-      `Last synced at seq #${seq} (${time} UTC). Predictions, chat, and Ask the Match are paused until connectivity returns.`,
-    bannerClass:
-      "border-[rgba(148,163,155,0.35)] bg-offline-soft text-foreground",
+      `Last synced at seq #${seq} (${time} UTC). Predictions, chat, and Ask the Match are paused.`,
+    bannerClass: "border-border-strong bg-surface-elevated text-foreground",
   },
   stale: {
     label: "Stale",
     badgeVariant: "stale",
     bannerTitle: "Match feed is stale",
     bannerBody: (seq, time) =>
-      `No new frame received since seq #${seq} (${time} UTC). Scoreboard may be behind live play.`,
-    bannerClass:
-      "border-[rgba(249,115,22,0.35)] bg-stale-soft text-foreground",
+      `No new frame since seq #${seq} (${time} UTC). Scoreboard may be behind live play.`,
+    bannerClass: "border-secondary-border bg-pastel-peach text-foreground",
   },
 };
 
@@ -68,21 +65,19 @@ export function ConnectionBadge({
       variant={meta.badgeVariant}
       aria-live="polite"
       className={cn(
-        "uppercase tracking-[0.08em]",
+        "uppercase tracking-widest",
         compact ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-[11px]"
       )}
     >
       {state === "live" && (
         <span
           aria-hidden="true"
-          className="kb-live-dot h-1.5 w-1.5 rounded-full bg-lime"
+          className="kb-live-dot h-1.5 w-1.5 rounded-full"
         />
       )}
-      {state === "reconnecting" && (
-        <IconRefresh size={11} className="animate-spin" />
-      )}
-      {state === "offline" && <IconWifiOff size={11} />}
-      {state === "stale" && <IconClock size={11} />}
+      {state === "reconnecting" && <IconRefresh size={11} className="animate-spin" />}
+      {state === "offline"      && <IconWifiOff size={11} />}
+      {state === "stale"        && <IconClock   size={11} />}
       <span>{meta.label}</span>
     </Badge>
   );
@@ -108,19 +103,15 @@ export function ConnectionBanner({
       role="status"
       aria-live="polite"
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-xs",
+        "flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs shadow-sm",
         meta.bannerClass
       )}
     >
       <div className="flex min-w-0 items-start gap-2.5">
         <span className="mt-0.5 shrink-0">
-          {state === "reconnecting" && (
-            <IconRefresh size={14} className="text-reconnecting animate-spin" />
-          )}
-          {state === "offline" && (
-            <IconWifiOff size={14} className="text-offline" />
-          )}
-          {state === "stale" && <IconClock size={14} className="text-stale" />}
+          {state === "reconnecting" && <IconRefresh size={14} className="text-reconnecting animate-spin" />}
+          {state === "offline"      && <IconWifiOff size={14} className="text-offline" />}
+          {state === "stale"        && <IconClock   size={14} className="text-stale"   />}
         </span>
         <div className="min-w-0">
           <p className="font-semibold text-foreground">{meta.bannerTitle}</p>
@@ -131,12 +122,7 @@ export function ConnectionBanner({
       </div>
 
       {onReconnect && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onReconnect}
-          className="shrink-0"
-        >
+        <Button variant="outline" size="sm" onClick={onReconnect} className="shrink-0">
           <IconRefresh size={12} />
           Reconnect
         </Button>

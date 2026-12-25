@@ -10,8 +10,29 @@ import type {
 
 export type ConnectionState = "live" | "reconnecting" | "offline" | "stale";
 export type ViewState = "ready" | "loading" | "empty" | "error";
-export type DesktopNavTab = "match" | "leaderboard";
+export type DesktopNavTab = "matches" | "match" | "leaderboard";
 export type MobileNavTab = "feed" | "scorecard" | "fans" | "ask";
+export type MatchFeedStatus = "live" | "upcoming" | "result";
+export type MatchFeedFormat = "t20" | "odi" | "test";
+
+export interface MatchCardSummary {
+  id: string;
+  format: MatchFeedFormat;
+  status: MatchFeedStatus;
+  series: string;
+  venue: string;
+  pastel: string;
+  isInteractive?: boolean;
+  team1: { code: string; name: string; avatarPastel: string };
+  team2: { code: string; name: string; avatarPastel: string };
+  team1Score?: string;
+  team2Score?: string;
+  team2Batting?: boolean;
+  statusLine: string;
+  time?: string;
+  creaseNote?: string;
+  crr?: string;
+}
 export type RailTab = "leaderboard" | "chat" | "ask";
 export type BallFilter = "all" | "boundaries" | "wickets";
 export type PredictionStatus = "open" | "locked" | "submitted" | "settled";

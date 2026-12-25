@@ -9,6 +9,7 @@ import type {
 import type {
   BallDetail,
   InningsSummary,
+  MatchCardSummary,
   MockDataset,
   RecentOverSummary,
 } from "@/components/match-centre/types";
@@ -1018,6 +1019,118 @@ export function recomputeOversFromBalls(
   balls: BallDetail[]
 ): RecentOverSummary[] {
   return buildRecentOvers(balls);
+}
+
+function parseLegalBallsCount(overs: string): number {
+  const [completedStr, ballsStr] = overs.split(".");
+  return (
+    (Number.parseInt(completedStr ?? "0", 10) || 0) * 6 +
+    (Number.parseInt(ballsStr ?? "0", 10) || 0)
+  );
+}
+
+/**
+ * Single source of truth for MatchFeed cards and the desktop Multi-Match Ticker Strip.
+ * The featured `demo` card always mirrors the live ScoreSnapshot so scores never drift.
+ */
+export function buildMatchFeedCards(
+  liveScore: ScoreSnapshot = INITIAL_BALLS[INITIAL_BALLS.length - 1].score
+): MatchCardSummary[] {
+  const legalBalls = parseLegalBallsCount(liveScore.overs);
+  const ballsLeft = Math.max(0, MOCK_DATASET.match.maxOvers * 6 - legalBalls);
+  const runsNeeded = Math.max(0, MOCK_DATASET.match.target - liveScore.runs);
+
+  const inn2 = MOCK_DATASET.inningsList[1];
+  const striker = inn2.batters.find((b) => b.isStriker);
+  const nonStriker = inn2.batters.find((b) => b.isNonStriker);
+  const creaseNote = [nonStriker, striker]
+    .filter((b): b is NonNullable<typeof b> => Boolean(b))
+    .map((b) => `${b.name} ${b.runs}* (${b.balls})`)
+    .join("  ·  ");
+
+  return [
+    {
+      id: MATCH_ID,
+      format: "t20",
+      status: "live",
+      series: MOCK_DATASET.match.series,
+      venue: MOCK_DATASET.match.venue,
+      pastel: "bg-pastel-sky",
+      isInteractive: true,
+      team1: { code: "AUS", name: "Australia", avatarPastel: "bg-pastel-butter" },
+      team2: { code: "IND", name: "India", avatarPastel: "bg-pastel-sky" },
+      team1Score: "186/6 (20.0)",
+      team2Score: `${liveScore.runs}/${liveScore.wickets}`,
+      team2Batting: true,
+      statusLine: `India need ${runsNeeded} runs in ${ballsLeft} balls`,
+      creaseNote,
+      crr: `CRR ${liveScore.runRate.toFixed(2)}`,
+    },
+    {
+      id: "m2",
+      format: "odi",
+      status: "live",
+      series: "ENG tour of SA · 1st ODI · Cape Town",
+      venue: "Newlands, Cape Town",
+      pastel: "bg-pastel-periwinkle",
+      team1: { code: "SA", name: "South Africa", avatarPastel: "bg-pastel-mint" },
+      team2: { code: "ENG", name: "England", avatarPastel: "bg-pastel-sky" },
+      team1Score: "241/5 (42.3)",
+      statusLine: "South Africa elected to bat first",
+      creaseNote: "D. Miller 78* (82)  ·  K. Maharaj 12* (8)",
+      crr: "CRR 5.67",
+    },
+    {
+      id: "m3",
+      format: "t20",
+      status: "upcoming",
+      series: "IPL 2026 · Match 15 · Mumbai",
+      venue: "Wankhede Stadium",
+      pastel: "bg-pastel-peach",
+      team1: { code: "MI", name: "Mumbai Indians", avatarPastel: "bg-pastel-sky" },
+      team2: { code: "RCB", name: "RCB", avatarPastel: "bg-pastel-rose" },
+      statusLine: "Match starts soon",
+      time: "Today, 7:30 PM IST",
+    },
+    {
+      id: "m4",
+      format: "test",
+      status: "result",
+      series: "Border-Gavaskar · 3rd Test · Brisbane",
+      venue: "Gabba, Brisbane",
+      pastel: "bg-pastel-mint",
+      team1: { code: "AUS", name: "Australia", avatarPastel: "bg-pastel-butter" },
+      team2: { code: "IND", name: "India", avatarPastel: "bg-pastel-sky" },
+      team1Score: "318 & 234",
+      team2Score: "356 & 197/6",
+      statusLine: "India won by 4 wickets",
+    },
+    {
+      id: "m5",
+      format: "odi",
+      status: "upcoming",
+      series: "NZ tour of PAK · 2nd ODI · Karachi",
+      venue: "National Stadium, Karachi",
+      pastel: "bg-pastel-butter",
+      team1: { code: "PAK", name: "Pakistan", avatarPastel: "bg-pastel-mint" },
+      team2: { code: "NZ", name: "New Zealand", avatarPastel: "bg-pastel-sky" },
+      statusLine: "Match starts soon",
+      time: "Tomorrow, 2:00 PM PKT",
+    },
+    {
+      id: "m6",
+      format: "t20",
+      status: "result",
+      series: "Asia Cup · Final · Colombo",
+      venue: "R. Premadasa Stadium",
+      pastel: "bg-pastel-rose",
+      team1: { code: "IND", name: "India", avatarPastel: "bg-pastel-sky" },
+      team2: { code: "SL", name: "Sri Lanka", avatarPastel: "bg-pastel-mint" },
+      team1Score: "178/4 (20.0)",
+      team2Score: "164/8 (20.0)",
+      statusLine: "India won by 14 runs",
+    },
+  ];
 }
 
 // Type-level sanity check that BallDetail stays assignable to @krikbuzz/shared BallEvent

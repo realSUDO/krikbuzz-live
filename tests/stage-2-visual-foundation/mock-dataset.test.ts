@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MOCK_DATASET,
+  buildMatchFeedCards,
   getBucketForRuns,
   recomputeOversFromBalls,
   scorePrediction,
@@ -123,6 +124,21 @@ describe('Stage 2 — Mock dataset cricket math & @krikbuzz/shared contracts', (
     ).toBe(true);
 
     expect(MOCK_DATASET.askCatalog['who is the top scorer?']?.refused).toBe(false);
+  });
+
+  it('keeps MatchFeed featured demo card synced with live mock scoreboard', () => {
+    const cards = buildMatchFeedCards();
+    const demoCard = cards.find((c) => c.id === MOCK_DATASET.match.id);
+    expect(demoCard).toBeDefined();
+    expect(demoCard?.isInteractive).toBe(true);
+    expect(demoCard?.team2Score).toBe('142/4');
+    expect(demoCard?.statusLine).toBe('India need 45 runs in 33 balls');
+
+    const nextBall = MOCK_DATASET.upcomingBalls[0];
+    const updatedCards = buildMatchFeedCards(nextBall.score);
+    const updatedDemo = updatedCards.find((c) => c.id === MOCK_DATASET.match.id);
+    expect(updatedDemo?.team2Score).toBe(`${nextBall.score.runs}/${nextBall.score.wickets}`);
+    expect(updatedDemo?.statusLine).toContain('India need 41 runs in 32 balls');
   });
 
   it('formats rates and initials safely on zero denominators', () => {

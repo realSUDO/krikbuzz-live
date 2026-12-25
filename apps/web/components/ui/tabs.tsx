@@ -11,7 +11,8 @@ export interface TabOption<T extends string> {
 }
 
 /**
- * Keyboard-accessible tablist supporting ArrowLeft/ArrowRight/Home/End.
+ * Keyboard-accessible pill tablist matching the Cricbuzz Pastel filter/pill language.
+ * Supports ArrowLeft/ArrowRight/Home/End.
  */
 export function SegmentedTabs<T extends string>({
   items,
@@ -51,7 +52,7 @@ export function SegmentedTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex items-center gap-1 rounded-md border border-border bg-surface-sunken p-1",
+        "inline-flex items-center gap-1 rounded-full bg-surface p-1 shadow-xs",
         className
       )}
     >
@@ -72,13 +73,13 @@ export function SegmentedTabs<T extends string>({
             onClick={() => onChange(item.value)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
-              "inline-flex flex-1 items-center justify-center gap-1.5 rounded-sm font-medium whitespace-nowrap transition-colors duration-150",
+              "inline-flex flex-1 items-center justify-center gap-1.5 rounded-full font-semibold whitespace-nowrap transition-colors duration-150",
               size === "sm"
-                ? "h-8 px-2.5 text-xs"
-                : "h-9 px-3 text-xs sm:text-sm",
+                ? "h-8 px-3 text-xs"
+                : "h-9 px-3.5 text-xs sm:text-sm",
               active
-                ? "bg-surface-elevated text-foreground border border-border-strong"
-                : "border border-transparent text-foreground-muted hover:text-foreground"
+                ? "bg-lime text-lime-foreground shadow-xs"
+                : "text-foreground-muted hover:text-foreground"
             )}
           >
             {item.icon}
@@ -86,10 +87,10 @@ export function SegmentedTabs<T extends string>({
             {item.badge !== undefined && (
               <span
                 className={cn(
-                  "rounded-sm px-1.5 py-0.5 text-[10px] font-mono tabular-nums",
+                  "rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums",
                   active
-                    ? "bg-lime-soft text-lime"
-                    : "bg-surface text-foreground-subtle"
+                    ? "bg-white/20 text-lime-foreground"
+                    : "bg-surface-elevated text-foreground-subtle"
                 )}
               >
                 {item.badge}

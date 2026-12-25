@@ -32,7 +32,7 @@ export function CommentaryLine({
     <p
       className={cn(
         "text-[13px] leading-relaxed",
-        isWicket ? "text-foreground" : "text-foreground/90"
+        isWicket ? "font-medium text-foreground" : "text-foreground/90"
       )}
     >
       {commentary}
@@ -41,7 +41,7 @@ export function CommentaryLine({
 }
 
 /**
- * Standalone CommentaryFeed component summarizing the latest grounded commentary notes.
+ * Standalone CommentaryFeed component matching the pastel-wrapper + white-card DNA.
  */
 export function CommentaryFeed({
   balls,
@@ -57,19 +57,25 @@ export function CommentaryFeed({
   const latest = [...balls].reverse().slice(0, limit);
 
   return (
-    <Card>
+    <Card tone="periwinkle">
       <CardHeader>
         <div className="flex items-center gap-2">
-          <IconSparkles size={14} className="text-lime" />
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface text-boundary shadow-xs">
+            <IconSparkles size={14} />
+          </span>
           <CardTitle>AI Commentary Desk</CardTitle>
         </div>
-        <span className="text-[10px] uppercase tracking-[0.1em] text-foreground-subtle">
-          Delivery-grounded · Async
+        <span className="rounded-full bg-surface px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-boundary shadow-xs">
+          Async
         </span>
       </CardHeader>
 
-      <div className="p-4">
-        {viewState === "loading" && <ListSkeleton rows={3} />}
+      <div className="px-4 pb-4">
+        {viewState === "loading" && (
+          <div className="rounded-xl bg-surface p-3 shadow-xs">
+            <ListSkeleton rows={3} />
+          </div>
+        )}
         {viewState === "error" && (
           <SectionError
             title="Commentary unavailable"
@@ -85,31 +91,27 @@ export function CommentaryFeed({
         )}
 
         {viewState === "ready" && latest.length > 0 && (
-          <ul className="space-y-3">
+          <ul className="space-y-2">
             {latest.map((ball) => (
               <li
                 key={ball.seq}
-                className="flex gap-3 border-l-2 border-border-strong pl-3"
+                className="rounded-xl bg-surface px-3.5 py-2.5 shadow-xs"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-foreground-subtle">
-                    <span className="text-foreground-muted">
-                      {ball.over - 1}.{ball.ballInOver}
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-foreground-subtle tabular-nums">
+                  <span className="font-semibold text-foreground-muted">
+                    {ball.over - 1}.{ball.ballInOver} · #{ball.seq}
+                  </span>
+                  {ball.commentary === null && (
+                    <span className="rounded-full bg-surface-elevated px-2 py-0.5 font-sans font-semibold text-foreground-muted">
+                      Queued
                     </span>
-                    <span>·</span>
-                    <span>seq #{ball.seq}</span>
-                    {ball.commentary === null && (
-                      <span className="rounded-sm bg-surface-elevated px-1.5 py-0.5 text-[10px] font-sans text-foreground-muted">
-                        Queued
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1">
-                    <CommentaryLine
-                      commentary={ball.commentary}
-                      isWicket={ball.isWicket}
-                    />
-                  </div>
+                  )}
+                </div>
+                <div className="mt-1">
+                  <CommentaryLine
+                    commentary={ball.commentary}
+                    isWicket={ball.isWicket}
+                  />
                 </div>
               </li>
             ))}
