@@ -19,7 +19,8 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "@krikbuzz/shared": ["../../packages/shared/src/index.ts"]
     }
   },
   "include": [
