@@ -16,12 +16,14 @@ import type {
 } from '@krikbuzz/shared';
 import type { db as drizzleDb } from '../db/index.js';
 import {
+  aiCommentary,
   deliveries,
   innings,
   matches,
   players,
   simulationControls,
 } from '../db/schema/index.js';
+import type { QueuedCommentaryDelivery } from '../ai/commentary-worker.js';
 import {
   applyDelivery,
   buildScoreSnapshot,
@@ -65,6 +67,7 @@ export type CommitDeliveryResult = {
   } | null;
   inningsEnded: boolean;
   matchEnded: boolean;
+  commentaryPayload?: QueuedCommentaryDelivery;
 };
 
 export interface MatchRepository {
@@ -130,6 +133,7 @@ function toPersistedDelivery(
 export function toBallEvent(
   row: PersistedDeliveryLike,
   playersById: Map<string, PlayerRecord>,
+  commentary: string | null = null,
 ): BallEvent {
   return {
     type: 'ball',
@@ -151,7 +155,7 @@ export function toBallEvent(
       row.snapshotWickets,
       row.snapshotLegalBalls,
     ),
-    commentary: null,
+    commentary,
     createdAt: row.createdAt.toISOString(),
     strikerId: row.strikerId,
     nonStrikerId: row.nonStrikerId,
@@ -340,28 +344,40 @@ export class PostgresMatchRepository implements MatchRepository {
       .limit(1);
     if (!matchRow) return null;
 
-    const [inningsRows, playerRows, deliveryRows, controlRows] = await Promise.all([
-      this.db
-        .select()
-        .from(innings)
-        .where(eq(innings.matchId, matchId))
-        .orderBy(asc(innings.number)),
-      this.db
-        .select()
-        .from(players)
-        .where(eq(players.matchId, matchId))
-        .orderBy(asc(players.battingOrder)),
-      this.db
-        .select()
-        .from(deliveries)
-        .where(eq(deliveries.matchId, matchId))
-        .orderBy(asc(deliveries.seq)),
-      this.db
-        .select()
-        .from(simulationControls)
-        .where(eq(simulationControls.matchId, matchId))
-        .limit(1),
-    ]);
+    const [inningsRows, playerRows, deliveryRows, controlRows, commentaryRows] =
+      await Promise.all([
+        this.db
+          .select()
+          .from(innings)
+          .where(eq(innings.matchId, matchId))
+          .orderBy(asc(innings.number)),
+        this.db
+          .select()
+          .from(players)
+          .where(eq(players.matchId, matchId))
+          .orderBy(asc(players.battingOrder)),
+        this.db
+          .select()
+          .from(deliveries)
+          .where(eq(deliveries.matchId, matchId))
+          .orderBy(asc(deliveries.seq)),
+        this.db
+          .select()
+          .from(simulationControls)
+          .where(eq(simulationControls.matchId, matchId))
+          .limit(1),
+        this.db
+          .select({
+            deliveryId: aiCommentary.deliveryId,
+            line: aiCommentary.line,
+          })
+          .from(aiCommentary)
+          .where(eq(aiCommentary.matchId, matchId)),
+      ]);
+
+    const commentaryByDelivery = new Map(
+      commentaryRows.map((c) => [c.deliveryId, c.line]),
+    );
 
     const playerRecords = playerRows.map(toPlayerRecord);
     const playersById = new Map(playerRecords.map((p) => [p.id, p]));
@@ -393,7 +409,9 @@ export class PostgresMatchRepository implements MatchRepository {
     const ctrl = controlRows[0] ? toControlRow(controlRows[0]) : null;
     const recentBalls = parsedDeliveries
       .slice(-48)
-      .map((d) => toBallEvent(d, playersById));
+      .map((d) =>
+        toBallEvent(d, playersById, commentaryByDelivery.get(d.id) ?? null),
+      );
 
     let openPredictionWindow: MatchDetailResponse['openPredictionWindow'] = null;
     if (matchRow.status !== 'completed' && currentInnings) {
@@ -456,15 +474,23 @@ export class PostgresMatchRepository implements MatchRepository {
     const [playerRows, deliveryRows] = await Promise.all([
       this.db.select().from(players).where(eq(players.matchId, matchId)),
       this.db
-        .select()
+        .select({
+          delivery: deliveries,
+          commentaryLine: aiCommentary.line,
+        })
         .from(deliveries)
+        .leftJoin(aiCommentary, eq(aiCommentary.deliveryId, deliveries.id))
         .where(and(eq(deliveries.matchId, matchId), gt(deliveries.seq, since)))
         .orderBy(asc(deliveries.seq)),
     ]);
 
     const playersById = new Map(playerRows.map((p) => [p.id, toPlayerRecord(p)]));
     return deliveryRows.map((row) =>
-      toBallEvent(toPersistedDelivery(row), playersById),
+      toBallEvent(
+        toPersistedDelivery(row.delivery),
+        playersById,
+        row.commentaryLine ?? null,
+      ),
     );
   }
 
@@ -802,8 +828,21 @@ export class PostgresMatchRepository implements MatchRepository {
         ? existingRunsInOver + applied.totalRuns
         : applied.completedOverRuns;
 
+      const ballEvent = toBallEvent(toPersistedDelivery(inserted), playersById);
+      const strikerDeliveries = [
+        ...parsedInnDeliveries,
+        toPersistedDelivery(inserted),
+      ].filter((d) => d.strikerId === applied.strikerId);
+      const strikerRuns = strikerDeliveries.reduce(
+        (sum, d) => sum + d.batterRuns,
+        0,
+      );
+      const strikerBalls = strikerDeliveries.filter(
+        (d) => d.extraType !== 'wide',
+      ).length;
+
       return {
-        ball: toBallEvent(toPersistedDelivery(inserted), playersById),
+        ball: ballEvent,
         matchStatus: nextMatchStatus,
         currentInnings: nextCurrentInnings,
         target: nextTarget,
@@ -821,6 +860,36 @@ export class PostgresMatchRepository implements MatchRepository {
             : null,
         inningsEnded: applied.inningsEnded,
         matchEnded: applied.matchEnded,
+        commentaryPayload: {
+          deliveryId: inserted.id,
+          matchId,
+          seq: applied.seq,
+          innings: applied.inningsNumber,
+          battingTeam: innRow.battingTeamCode,
+          over: applied.overNumber,
+          ballInOver: applied.ballInOver,
+          isLegal: applied.isLegal,
+          strikerName: playersById.get(applied.strikerId)?.name ?? 'Batter',
+          strikerScore: { runs: strikerRuns, balls: strikerBalls },
+          nonStrikerName:
+            playersById.get(applied.nonStrikerId)?.name ?? 'Non-striker',
+          bowlerName: playersById.get(applied.bowlerId)?.name ?? 'Bowler',
+          batterRuns: applied.batterRuns,
+          extraType: applied.extraType,
+          extraRuns: applied.extraRuns,
+          totalRuns: applied.totalRuns,
+          isWicket: applied.isWicket,
+          wicketType: applied.wicketType,
+          dismissedPlayerName: applied.dismissedPlayerId
+            ? (playersById.get(applied.dismissedPlayerId)?.name ?? null)
+            : null,
+          displayLabel: applied.displayLabel,
+          score: {
+            runs: ballEvent.score.runs,
+            wickets: ballEvent.score.wickets,
+            overs: ballEvent.score.overs,
+          },
+        },
       };
     });
   }

@@ -4,7 +4,7 @@
 **Date:** 2026-12-25  
 **Source of Truth:** [`brief.md`](../../brief.md) §5, §8, §12 M5–M6  
 **Gateway:** AICredits  
-**Commentary Model:** `Mistral 5 Nano` *(provisional — verify availability & pricing before Stage 5)*
+**Commentary Model:** `meta/muse-ember-1.1` *(primary, `reasoning: { effort: "minimal" }`)* + `openai/gpt-6-luna` *(configurable fallback — see `specs/05-stage-5-ai-integration/spec.md` `DEC-05-10`)*
 
 ---
 

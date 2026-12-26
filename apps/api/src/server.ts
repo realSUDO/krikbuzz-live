@@ -1,6 +1,8 @@
 import http from 'node:http';
 import express, { type RequestHandler } from 'express';
 import type { HealthResponse } from '@krikbuzz/shared';
+import type { AskMatchAgent } from './ai/agents/ask-match-agent.js';
+import type { CommentaryWorker } from './ai/commentary-worker.js';
 import { createAuthMiddleware } from './auth/middleware.js';
 import type { AuthService } from './auth/service.js';
 import type { DatabaseStatus } from './db/index.js';
@@ -9,6 +11,7 @@ import { RealtimeHub } from './realtime/ws-server.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createInteractionRouter } from './routes/interactions.js';
 import { createMatchRouter } from './routes/matches.js';
+import type { AiRepository } from './services/ai-repository.js';
 import type { InteractionRepository } from './services/interaction-repository.js';
 import type { MatchRepository } from './services/match-repository.js';
 import {
@@ -33,8 +36,12 @@ export type CreateAppOptions = {
   corsOrigin?: string;
   authService?: AuthService | null;
   interactionRepo?: InteractionRepository | null;
+  aiRepo?: AiRepository | null;
+  askMatchAgent?: Pick<AskMatchAgent, 'answer'> | null;
+  commentaryWorker?: CommentaryWorker | null;
   moderation?: ModerationService;
   rateLimiter?: SlidingWindowRateLimiter;
+  askRateLimiter?: SlidingWindowRateLimiter;
   requireAdmin?: RequestHandler;
   simulator?: SimulationManager;
   valkeyConfigured?: boolean;
@@ -48,8 +55,12 @@ export function createAppServer(options: CreateAppOptions): AppContext {
     corsOrigin = process.env.CORS_ORIGIN ?? '*',
     authService = null,
     interactionRepo = null,
+    aiRepo = null,
+    askMatchAgent = null,
+    commentaryWorker = null,
     moderation = new PassThroughModerationService(),
     rateLimiter = new SlidingWindowRateLimiter(5, 10_000),
+    askRateLimiter = new SlidingWindowRateLimiter(5, 60_000),
     valkeyConfigured = Boolean(process.env.VALKEY_URL),
   } = options;
 
@@ -113,6 +124,11 @@ export function createAppServer(options: CreateAppOptions): AppContext {
     simulator =
       options.simulator ??
       new SimulationManager(repo, eventBus, {
+        onBallCommitted: commentaryWorker
+          ? (delivery) => {
+              commentaryWorker.enqueue(delivery);
+            }
+          : undefined,
         onOverCompleted: interactionRepo
           ? async (matchId, inningsNo, overNo, actualRuns) => {
               await interactionRepo.settleOverPredictions(
@@ -150,9 +166,12 @@ export function createAppServer(options: CreateAppOptions): AppContext {
         createInteractionRouter({
           matchRepo: repo,
           interactionRepo,
+          aiRepo,
+          askMatchAgent,
           eventBus,
           moderation,
           rateLimiter,
+          askRateLimiter,
           requireAuth: authMiddleware.requireAuth,
           requireAdmin: authMiddleware.requireAdmin,
           getActiveViewerCount: (matchId) => hub?.getActiveViewerCount(matchId) ?? 0,
@@ -175,6 +194,7 @@ export function createAppServer(options: CreateAppOptions): AppContext {
     simulator,
     close: async () => {
       await simulator?.shutdown();
+      await commentaryWorker?.shutdown();
       await hub?.close();
       await eventBus.close();
       await new Promise<void>((resolve) => {

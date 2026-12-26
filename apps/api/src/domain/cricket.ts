@@ -486,7 +486,7 @@ export function deriveActiveCrease(
   };
 }
 
-function formatDismissal(
+export function formatDismissal(
   wicketType: WicketType | null,
   bowlerName: string,
 ): string {

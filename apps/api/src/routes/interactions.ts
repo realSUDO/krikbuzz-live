@@ -1,13 +1,18 @@
 import { Router, type RequestHandler } from 'express';
+import { z } from 'zod';
 import type {
   AdminMatchStatusResponse,
   ApiError,
+  AskResponse,
   ChatHistoryResponse,
   PredictionsMeResponse,
 } from '@krikbuzz/shared';
+import type { AskMatchAgent } from '../ai/agents/ask-match-agent.js';
+import { getErrorAttempts } from '../ai/gateway.js';
 import type { AuthenticatedRequest } from '../auth/middleware.js';
 import { isValidPredictionBucket } from '../domain/predictions.js';
 import { getMatchChannel, type EventBus } from '../realtime/pubsub.js';
+import type { AiRepository } from '../services/ai-repository.js';
 import {
   PredictionDuplicateError,
   PredictionLockedError,
@@ -20,6 +25,10 @@ import type { ModerationService } from '../services/moderation.js';
 import type { SlidingWindowRateLimiter } from '../services/rate-limiter.js';
 
 const MAX_CHAT_LENGTH = 240;
+
+const AskRequestBodySchema = z.strictObject({
+  question: z.string().trim().min(1).max(300),
+});
 
 function getParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) return value[0] ?? '';
@@ -39,9 +48,12 @@ function sendError(
 export type InteractionRouterOptions = {
   matchRepo: MatchRepository;
   interactionRepo: InteractionRepository;
+  aiRepo?: AiRepository | null;
+  askMatchAgent?: Pick<AskMatchAgent, 'answer'> | null;
   eventBus: EventBus;
   moderation: ModerationService;
   rateLimiter: SlidingWindowRateLimiter;
+  askRateLimiter?: SlidingWindowRateLimiter;
   requireAuth: RequestHandler;
   requireAdmin: RequestHandler;
   getActiveViewerCount: (matchId: string) => number;
@@ -53,9 +65,12 @@ export function createInteractionRouter(
   const {
     matchRepo,
     interactionRepo,
+    aiRepo = null,
+    askMatchAgent = null,
     eventBus,
     moderation,
     rateLimiter,
+    askRateLimiter,
     requireAuth,
     requireAdmin,
     getActiveViewerCount,
@@ -295,6 +310,150 @@ export function createInteractionRouter(
     }
   });
 
+  // ── Ask the Match (M6 — Grounded AI Q&A, authenticated) ──────────────
+
+  router.post('/matches/:id/ask', requireAuth, async (req, res) => {
+    const authReq = req as AuthenticatedRequest;
+    const matchId = getParam(req.params.id);
+
+    const parsedBody = AskRequestBodySchema.safeParse(req.body ?? {});
+    if (!parsedBody.success) {
+      sendError(
+        res,
+        400,
+        'Field "question" must be a non-empty string up to 300 characters',
+        'INVALID_QUESTION',
+      );
+      return;
+    }
+
+    const question = parsedBody.data.question;
+
+    if (!aiRepo || !askMatchAgent) {
+      sendError(
+        res,
+        503,
+        'Ask the Match is temporarily unavailable',
+        'ASK_UNAVAILABLE',
+      );
+      return;
+    }
+
+    try {
+      const exists = await matchRepo.matchExists(matchId);
+      if (!exists) {
+        sendError(res, 404, `Match '${matchId}' not found`, 'MATCH_NOT_FOUND');
+        return;
+      }
+    } catch (err) {
+      console.error(`Failed to check match existence for /ask (${matchId}):`, err);
+      sendError(res, 500, 'Failed to load match facts', 'ASK_CONTEXT_ERROR');
+      return;
+    }
+
+    if (askRateLimiter) {
+      const limitCheck = askRateLimiter.consume(authReq.user!.id);
+      if (!limitCheck.allowed) {
+        res.setHeader(
+          'Retry-After',
+          String(Math.ceil(limitCheck.retryAfterMs / 1000)),
+        );
+        sendError(
+          res,
+          429,
+          'Rate limit exceeded: please wait before asking another question',
+          'ASK_RATE_LIMIT_EXCEEDED',
+        );
+        return;
+      }
+    }
+
+    let context;
+    try {
+      context = await aiRepo.getBoundedMatchContext(matchId);
+    } catch (err) {
+      console.error(`Failed to load match context for /ask (${matchId}):`, err);
+      sendError(
+        res,
+        500,
+        'Failed to load match facts',
+        'ASK_CONTEXT_ERROR',
+      );
+      return;
+    }
+
+    if (!context) {
+      sendError(res, 404, `Match '${matchId}' not found`, 'MATCH_NOT_FOUND');
+      return;
+    }
+
+    let jobId: string | null = null;
+    try {
+      jobId = await aiRepo.createJob({
+        matchId,
+        userId: authReq.user!.id,
+        kind: 'ask',
+        payload: { questionLength: question.length, asOfSeq: context.asOfSeq },
+      });
+      await aiRepo.markJobRunning(jobId, 1);
+    } catch (err) {
+      console.error('Failed to record ask job start:', err);
+    }
+
+    try {
+      const result = await askMatchAgent.answer({ question, context });
+
+      if (jobId) {
+        try {
+          await aiRepo.completeJob(jobId, {
+            model: result.model,
+            inputTokens: result.inputTokens,
+            cachedInputTokens: result.cachedInputTokens,
+            outputTokens: result.outputTokens,
+            estimatedCostUsd: result.estimatedCostUsd,
+            attempts: result.attempts ?? 1,
+            latencyMs: result.latencyMs,
+            payload: {
+              questionLength: question.length,
+              asOfSeq: context.asOfSeq,
+              refused: result.data.refused,
+            },
+          });
+        } catch (err) {
+          console.error('Failed to record ask job completion:', err);
+        }
+      }
+
+      const payload: AskResponse = {
+        answer: result.data.answer,
+        refused: result.data.refused,
+        groundedSeq: context.asOfSeq,
+        factsUsed: result.data.factsUsed,
+      };
+      res.status(200).json(payload);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Ask the Match failure';
+      console.error(`POST /api/matches/${matchId}/ask failed:`, message);
+      if (jobId) {
+        try {
+          await aiRepo.failJob(jobId, {
+            errorMessage: message,
+            attempts: getErrorAttempts(err, 1),
+          });
+        } catch (dbErr) {
+          console.error('Failed to mark ask job failed:', dbErr);
+        }
+      }
+      sendError(
+        res,
+        503,
+        'Ask the Match is temporarily unavailable',
+        'ASK_UNAVAILABLE',
+      );
+    }
+  });
+
   // ── Admin Telemetry (RBAC: admin only) ───────────────────────────────
 
   router.get('/admin/matches/:id/status', requireAdmin, async (req, res) => {
@@ -317,19 +476,23 @@ export function createInteractionRouter(
           ? Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000))
           : null;
 
+      const aiTelemetry = aiRepo
+        ? await aiRepo.getMatchAiTelemetry(matchId)
+        : {
+            queued: 0,
+            completed: 0,
+            failed: 0,
+            inputTokens: 0,
+            cachedInputTokens: 0,
+            outputTokens: 0,
+            estimatedCostUsd: 0,
+          };
+
       const payload: AdminMatchStatusResponse = {
         matchId,
         simulation: detail.simulation,
         uptimeSeconds,
-        // Populated with real job/token telemetry in Stage 5
-        ai: {
-          queued: 0,
-          completed: 0,
-          failed: 0,
-          inputTokens: 0,
-          outputTokens: 0,
-          estimatedCostUsd: 0,
-        },
+        ai: aiTelemetry,
       };
 
       res.json(payload);

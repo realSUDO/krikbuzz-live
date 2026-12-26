@@ -1,0 +1,233 @@
+import type { CommentaryEvent } from '@krikbuzz/shared';
+import { getMatchChannel, type EventBus } from '../realtime/pubsub.js';
+import type { AiRepository } from '../services/ai-repository.js';
+import { getErrorAttempts } from './gateway.js';
+import type {
+  CommentaryAgent,
+  CommentaryDeliveryInput,
+} from './agents/commentary-agent.js';
+
+export type QueuedCommentaryDelivery = CommentaryDeliveryInput & {
+  deliveryId: string;
+  matchId: string;
+};
+
+export type CommentaryWorkerOptions = {
+  agent: Pick<CommentaryAgent, 'generateBatch'>;
+  aiRepo: AiRepository;
+  eventBus: EventBus;
+  batchSize?: number;
+  maxWaitMs?: number;
+  maxRetries?: number;
+  retryDelayMs?: number;
+};
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export class CommentaryWorker {
+  private readonly agent: Pick<CommentaryAgent, 'generateBatch'>;
+  private readonly aiRepo: AiRepository;
+  private readonly eventBus: EventBus;
+  private readonly batchSize: number;
+  private readonly maxWaitMs: number;
+  private readonly maxRetries: number;
+  private readonly retryDelayMs: number;
+
+  private readonly queues = new Map<string, QueuedCommentaryDelivery[]>();
+  private readonly timers = new Map<string, NodeJS.Timeout>();
+  private readonly inFlight = new Set<Promise<void>>();
+  private stopped = false;
+
+  constructor(options: CommentaryWorkerOptions) {
+    this.agent = options.agent;
+    this.aiRepo = options.aiRepo;
+    this.eventBus = options.eventBus;
+    this.batchSize = Math.min(10, Math.max(1, options.batchSize ?? 3));
+    this.maxWaitMs = Math.max(50, options.maxWaitMs ?? 5_000);
+    this.maxRetries = Math.max(0, options.maxRetries ?? 0);
+    this.retryDelayMs = Math.max(0, options.retryDelayMs ?? 200);
+  }
+
+  enqueue(delivery: QueuedCommentaryDelivery): void {
+    if (this.stopped) return;
+
+    const queue = this.queues.get(delivery.matchId) ?? [];
+    if (queue.some((item) => item.deliveryId === delivery.deliveryId)) {
+      return;
+    }
+    queue.push(delivery);
+    this.queues.set(delivery.matchId, queue);
+
+    if (queue.length >= this.batchSize) {
+      this.scheduleImmediateFlush(delivery.matchId);
+      return;
+    }
+
+    if (!this.timers.has(delivery.matchId)) {
+      const timer = setTimeout(() => {
+        this.timers.delete(delivery.matchId);
+        this.scheduleImmediateFlush(delivery.matchId);
+      }, this.maxWaitMs);
+      timer.unref();
+      this.timers.set(delivery.matchId, timer);
+    }
+  }
+
+  private scheduleImmediateFlush(matchId: string): void {
+    const existingTimer = this.timers.get(matchId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      this.timers.delete(matchId);
+    }
+
+    const queue = this.queues.get(matchId);
+    if (!queue || queue.length === 0) return;
+
+    const batch = queue.splice(0, this.batchSize);
+    if (queue.length === 0) {
+      this.queues.delete(matchId);
+    }
+
+    const task = this.processBatch(matchId, batch).finally(() => {
+      this.inFlight.delete(task);
+    });
+    this.inFlight.add(task);
+
+    // If more items remain (e.g., rapid bursts), drain next batch right away
+    const remaining = this.queues.get(matchId);
+    if (remaining && remaining.length >= this.batchSize) {
+      this.scheduleImmediateFlush(matchId);
+    }
+  }
+
+  private async processBatch(
+    matchId: string,
+    rawBatch: QueuedCommentaryDelivery[],
+  ): Promise<void> {
+    if (rawBatch.length === 0) return;
+
+    let jobId: string | null = null;
+    let attempts = 0;
+
+    try {
+      const existing = await this.aiRepo.getCommentaryForDeliveries(
+        rawBatch.map((d) => d.deliveryId),
+      );
+      const batch = rawBatch.filter((d) => !existing.has(d.deliveryId));
+      if (batch.length === 0) return;
+
+      jobId = await this.aiRepo.createJob({
+        matchId,
+        kind: 'commentary_batch',
+        payload: {
+          deliveryIds: batch.map((d) => d.deliveryId),
+          seqs: batch.map((d) => d.seq),
+          batchSize: batch.length,
+        },
+      });
+
+      const agentInput: CommentaryDeliveryInput[] = batch.map((item) => {
+        const { deliveryId: _deliveryId, matchId: _matchId, ...delivery } = item;
+        void _deliveryId;
+        void _matchId;
+        return delivery;
+      });
+
+      let lastErr: unknown;
+      let result: Awaited<ReturnType<CommentaryAgent['generateBatch']>> | null =
+        null;
+
+      for (let retry = 0; retry <= this.maxRetries; retry++) {
+        attempts += 1;
+        await this.aiRepo.markJobRunning(jobId, attempts);
+        try {
+          result = await this.agent.generateBatch(agentInput);
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (retry < this.maxRetries && this.retryDelayMs > 0) {
+            await sleep(this.retryDelayMs * (retry + 1));
+          }
+        }
+      }
+
+      if (!result) {
+        throw lastErr instanceof Error
+          ? lastErr
+          : new Error('Commentary batch generation failed');
+      }
+
+      const bySeq = new Map(batch.map((d) => [d.seq, d.deliveryId]));
+      const itemsToSave = result.data.commentaries
+        .map((c) => {
+          const deliveryId = bySeq.get(c.seq);
+          if (!deliveryId) return null;
+          return { deliveryId, seq: c.seq, line: c.line };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      const inserted = await this.aiRepo.saveCommentaryBatch(
+        matchId,
+        result.model,
+        itemsToSave,
+      );
+
+      await this.aiRepo.completeJob(jobId, {
+        model: result.model,
+        inputTokens: result.inputTokens,
+        cachedInputTokens: result.cachedInputTokens,
+        outputTokens: result.outputTokens,
+        estimatedCostUsd: result.estimatedCostUsd,
+        attempts: Math.max(attempts, result.attempts ?? attempts),
+        latencyMs: result.latencyMs,
+      });
+
+      const channel = getMatchChannel(matchId);
+      for (const row of inserted) {
+        const event: CommentaryEvent = {
+          type: 'commentary',
+          matchId,
+          seq: row.seq,
+          line: row.line,
+        };
+        await this.eventBus.publish(channel, event);
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Commentary worker failure';
+      console.error(`Commentary worker error for ${matchId}:`, message);
+      if (jobId) {
+        try {
+          await this.aiRepo.failJob(jobId, {
+            errorMessage: message,
+            attempts: Math.max(attempts, getErrorAttempts(err, attempts)),
+          });
+        } catch (dbErr) {
+          console.error('Failed to mark commentary job failed:', dbErr);
+        }
+      }
+    }
+  }
+
+  async flushAll(): Promise<void> {
+    const matchIds = [...this.queues.keys()];
+    for (const matchId of matchIds) {
+      while ((this.queues.get(matchId)?.length ?? 0) > 0) {
+        this.scheduleImmediateFlush(matchId);
+      }
+    }
+    await Promise.allSettled([...this.inFlight]);
+  }
+
+  async shutdown(): Promise<void> {
+    this.stopped = true;
+    for (const timer of this.timers.values()) {
+      clearTimeout(timer);
+    }
+    this.timers.clear();
+    this.queues.clear();
+    await Promise.allSettled([...this.inFlight]);
+  }
+}

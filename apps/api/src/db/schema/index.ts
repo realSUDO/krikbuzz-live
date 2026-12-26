@@ -6,4 +6,5 @@ export * from './deliveries.js';
 export * from './simulation-control.js';
 export * from './predictions.js';
 export * from './chat.js';
+export * from './ai.js';
 export * from './relations.js';

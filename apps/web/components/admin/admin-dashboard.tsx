@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type {
-  AdminMatchStatusResponse,
-  PublicUser,
-  SimulationMode,
+import {
+  APPROX_INR_PER_USD,
+  type AdminMatchStatusResponse,
+  type PublicUser,
+  type SimulationMode,
 } from "@krikbuzz/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -529,25 +530,25 @@ export function AdminDashboard() {
               </div>
             </Card>
 
-            {/* AI Telemetry (populated in Stage 5) */}
+            {/* AI Telemetry */}
             <Card tone="periwinkle">
               <CardHeader>
                 <CardTitle>AI Usage &amp; Expenditure</CardTitle>
-                <Badge variant="neutral" className="bg-surface text-[10px] uppercase">
-                  Stage 5 Ready
+                <Badge variant="live" className="bg-surface text-[10px] uppercase">
+                  Live Telemetry
                 </Badge>
               </CardHeader>
-              <div className="grid grid-cols-2 gap-3 px-4 pb-5 sm:grid-cols-3 lg:grid-cols-6 tabular-nums">
+              <div className="grid grid-cols-2 gap-3 px-4 pb-5 sm:grid-cols-3 lg:grid-cols-7 tabular-nums">
                 {[
                   { label: "Queued Jobs", value: status?.ai.queued ?? 0 },
                   { label: "Completed", value: status?.ai.completed ?? 0 },
                   { label: "Failed", value: status?.ai.failed ?? 0 },
                   { label: "Input Tokens", value: status?.ai.inputTokens ?? 0 },
-                  { label: "Output Tokens", value: status?.ai.outputTokens ?? 0 },
                   {
-                    label: "Est. Spend",
-                    value: `$${(status?.ai.estimatedCostUsd ?? 0).toFixed(4)}`,
+                    label: "Cached Tokens",
+                    value: status?.ai.cachedInputTokens ?? 0,
                   },
+                  { label: "Output Tokens", value: status?.ai.outputTokens ?? 0 },
                 ].map((item) => (
                   <div
                     key={item.label}
@@ -561,6 +562,17 @@ export function AdminDashboard() {
                     </p>
                   </div>
                 ))}
+                <div className="rounded-xl bg-surface p-3.5 shadow-xs">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                    Est. Spend
+                  </p>
+                  <p className="mt-1 font-mono text-base font-black text-foreground">
+                    ₹{((status?.ai.estimatedCostUsd ?? 0) * APPROX_INR_PER_USD).toFixed(4)}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] text-foreground-subtle">
+                    ${(status?.ai.estimatedCostUsd ?? 0).toFixed(4)}
+                  </p>
+                </div>
               </div>
             </Card>
           </>

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { SimulationMode, SimulationStatus } from '@krikbuzz/shared';
 import { generateDeliveryOutcome, type DeliveryOutcome } from '../domain/cricket.js';
 import { getMatchChannel, type EventBus } from '../realtime/pubsub.js';
+import type { QueuedCommentaryDelivery } from '../ai/commentary-worker.js';
 import type {
   MatchRepository,
   SimulationControlRow,
@@ -33,6 +34,7 @@ export type SimulationManagerOptions = {
   autoIdleStopMs?: number;
   outcomeGenerator?: () => DeliveryOutcome;
   onDeliveryCommitted?: (matchId: string, seq: number) => void;
+  onBallCommitted?: (delivery: QueuedCommentaryDelivery) => void;
   onOverCompleted?: (
     matchId: string,
     innings: number,
@@ -55,6 +57,7 @@ export class SimulationManager {
   private readonly autoIdleStopMs: number;
   private readonly outcomeGenerator: () => DeliveryOutcome;
   private readonly onDeliveryCommitted?: (matchId: string, seq: number) => void;
+  private readonly onBallCommitted?: (delivery: QueuedCommentaryDelivery) => void;
   private readonly onOverCompleted?: (
     matchId: string,
     innings: number,
@@ -78,6 +81,7 @@ export class SimulationManager {
     this.autoIdleStopMs = options.autoIdleStopMs ?? DEFAULT_AUTO_IDLE_STOP_MS;
     this.outcomeGenerator = options.outcomeGenerator ?? generateDeliveryOutcome;
     this.onDeliveryCommitted = options.onDeliveryCommitted;
+    this.onBallCommitted = options.onBallCommitted;
     this.onOverCompleted = options.onOverCompleted;
 
     this.idleCheckTimer = setInterval(() => {
@@ -356,6 +360,13 @@ export class SimulationManager {
 
       // Hook for Stage 5 async AI commentary enqueue (never blocks ball broadcast)
       this.onDeliveryCommitted?.(matchId, committed.ball.seq);
+      if (this.onBallCommitted && committed.commentaryPayload) {
+        try {
+          this.onBallCommitted(committed.commentaryPayload);
+        } catch (err) {
+          console.error(`onBallCommitted hook error for ${matchId}:`, err);
+        }
+      }
 
       if (committed.matchEnded) {
         this.stopLoop(matchId);

@@ -267,6 +267,26 @@ export type ChatHistoryResponse = {
   messages: ChatMessage[];
 };
 
+export const APPROX_INR_PER_USD = 97.2;
+
+export type AiJobKind =
+  | 'commentary_batch'
+  | 'ask'
+  | 'moderation'
+  | 'innings_summary';
+
+export type AiJobStatus = 'queued' | 'running' | 'completed' | 'failed';
+
+export type ModerationCategory =
+  | 'none'
+  | 'harassment'
+  | 'hate_speech'
+  | 'profanity'
+  | 'threat'
+  | 'spam_scam'
+  | 'prompt_injection'
+  | 'other_unsafe';
+
 export type AdminMatchStatusResponse = {
   matchId: string;
   simulation: SimulationStatus;
@@ -276,8 +296,13 @@ export type AdminMatchStatusResponse = {
     completed: number;
     failed: number;
     inputTokens: number;
+    cachedInputTokens?: number;
     outputTokens: number;
     estimatedCostUsd: number;
+    byKind?: Record<
+      AiJobKind,
+      { queued: number; completed: number; failed: number }
+    >;
   };
 };
 
@@ -322,6 +347,9 @@ export type AskRequest = {
 
 export type AskResponse = {
   answer: string;
+  refused?: boolean;
+  groundedSeq?: number;
+  factsUsed?: string[];
 };
 
 // Simulation Control (Admin)

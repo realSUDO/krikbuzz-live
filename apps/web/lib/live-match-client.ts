@@ -1,5 +1,6 @@
 import type {
   AdminMatchStatusResponse,
+  AskResponse,
   AuthResponse,
   BallEvent,
   BallsReplayResponse,
@@ -331,6 +332,21 @@ export function postChatMessage(
     {
       method: "POST",
       body: JSON.stringify({ text }),
+    },
+    token
+  );
+}
+
+export function askMatch(
+  matchId: string,
+  token: string,
+  question: string
+): Promise<ApiCallResult<AskResponse>> {
+  return jsonRequest<AskResponse>(
+    `/api/matches/${encodeURIComponent(matchId)}/ask`,
+    {
+      method: "POST",
+      body: JSON.stringify({ question }),
     },
     token
   );

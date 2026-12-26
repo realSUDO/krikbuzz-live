@@ -22,6 +22,13 @@
       "when": 1798232977608,
       "tag": "0002_stage4_auth_predictions_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798260793602,
+      "tag": "0003_stage5_ai_commentary_and_jobs",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,6 @@
 import { relations } from 'drizzle-orm';
 import { accounts, sessions, users } from './auth.js';
+import { aiCommentary, aiJobs } from './ai.js';
 import { chatMessages } from './chat.js';
 import { deliveries } from './deliveries.js';
 import { innings } from './innings.js';
@@ -13,6 +14,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   accounts: many(accounts),
   predictions: many(predictions),
   chatMessages: many(chatMessages),
+  aiJobs: many(aiJobs),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
@@ -35,6 +37,8 @@ export const matchesRelations = relations(matches, ({ many, one }) => ({
   deliveries: many(deliveries),
   predictions: many(predictions),
   chatMessages: many(chatMessages),
+  aiCommentary: many(aiCommentary),
+  aiJobs: many(aiJobs),
   simulationControl: one(simulationControls, {
     fields: [matches.id],
     references: [simulationControls.matchId],
@@ -85,6 +89,10 @@ export const deliveriesRelations = relations(deliveries, ({ one }) => ({
     references: [players.id],
     relationName: 'dismissedPlayer',
   }),
+  commentary: one(aiCommentary, {
+    fields: [deliveries.id],
+    references: [aiCommentary.deliveryId],
+  }),
 }));
 
 export const simulationControlsRelations = relations(
@@ -115,6 +123,28 @@ export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
   }),
   user: one(users, {
     fields: [chatMessages.userId],
+    references: [users.id],
+  }),
+}));
+
+export const aiCommentaryRelations = relations(aiCommentary, ({ one }) => ({
+  delivery: one(deliveries, {
+    fields: [aiCommentary.deliveryId],
+    references: [deliveries.id],
+  }),
+  match: one(matches, {
+    fields: [aiCommentary.matchId],
+    references: [matches.id],
+  }),
+}));
+
+export const aiJobsRelations = relations(aiJobs, ({ one }) => ({
+  match: one(matches, {
+    fields: [aiJobs.matchId],
+    references: [matches.id],
+  }),
+  user: one(users, {
+    fields: [aiJobs.userId],
     references: [users.id],
   }),
 }));

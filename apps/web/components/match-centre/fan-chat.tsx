@@ -31,22 +31,25 @@ export function FanChat({
   currentUser,
   onRequestSignIn,
   connectionState,
+  isApiLive = false,
   viewState = "ready",
   onRetry,
   embedded = false,
   externalError = null,
 }: {
   messages: ChatMessage[];
-  onSendMessage: (text: string) => void | Promise<void>;
+  onSendMessage: (text: string) => void | boolean | Promise<void | boolean>;
   currentUser: PublicUser | null;
   onRequestSignIn: () => void;
   connectionState: ConnectionState;
+  isApiLive?: boolean;
   viewState?: ViewState;
   onRetry?: () => void;
   embedded?: boolean;
   externalError?: string | null;
 }) {
   const [draft, setDraft] = useState("");
+  const [isSending, setIsSending] = useState(false);
   const [feedback, setFeedback] = useState<{
     kind: "moderation" | "rate_limit" | "validation";
     message: string;
@@ -54,8 +57,9 @@ export function FanChat({
   const sentTimestampsRef = useRef<number[]>([]);
   const isOffline = connectionState === "offline";
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (isSending) return;
     setFeedback(null);
 
     const text = draft.trim();
@@ -74,31 +78,44 @@ export function FanChat({
       return;
     }
 
-    const now = Date.now();
-    sentTimestampsRef.current = sentTimestampsRef.current.filter(
-      (ts) => now - ts < RATE_LIMIT_WINDOW_MS
-    );
-    if (sentTimestampsRef.current.length >= RATE_LIMIT_MAX) {
-      setFeedback({
-        kind: "rate_limit",
-        message: "Rate limit preview (HTTP 429): max 5 messages per 10 seconds.",
-      });
+    if (!isApiLive) {
+      const now = Date.now();
+      sentTimestampsRef.current = sentTimestampsRef.current.filter(
+        (ts) => now - ts < RATE_LIMIT_WINDOW_MS
+      );
+      if (sentTimestampsRef.current.length >= RATE_LIMIT_MAX) {
+        setFeedback({
+          kind: "rate_limit",
+          message: "Rate limit preview (HTTP 429): max 5 messages per 10 seconds.",
+        });
+        return;
+      }
+
+      const lower = text.toLowerCase();
+      if (FLAGGED_TERMS.some((term) => lower.includes(term))) {
+        setFeedback({
+          kind: "moderation",
+          message:
+            "Blocked by AI moderation preview (HTTP 422). Message was not saved or broadcast.",
+        });
+        return;
+      }
+
+      sentTimestampsRef.current.push(now);
+      await onSendMessage(text);
+      setDraft("");
       return;
     }
 
-    const lower = text.toLowerCase();
-    if (FLAGGED_TERMS.some((term) => lower.includes(term))) {
-      setFeedback({
-        kind: "moderation",
-        message:
-          "Blocked by AI moderation preview (HTTP 422). Message was not saved or broadcast.",
-      });
-      return;
+    setIsSending(true);
+    try {
+      const result = await onSendMessage(text);
+      if (result !== false) {
+        setDraft("");
+      }
+    } finally {
+      setIsSending(false);
     }
-
-    sentTimestampsRef.current.push(now);
-    onSendMessage(text);
-    setDraft("");
   }
 
   const innerBody = (
@@ -207,7 +224,7 @@ export function FanChat({
               </Button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-2">
+            <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2">
               <div className="flex items-center gap-2 rounded-full bg-surface p-1.5 pl-3 shadow-xs">
                 <Input
                   value={draft}
@@ -218,12 +235,14 @@ export function FanChat({
                   placeholder="Say something about the chase…"
                   maxLength={MAX_LENGTH}
                   aria-label="Fan chat message"
+                  disabled={isSending}
                   className="h-9 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0"
                 />
                 <Button
                   type="submit"
                   variant="primary"
                   size="icon"
+                  disabled={isSending}
                   className="h-9 w-9 shrink-0"
                   aria-label="Send message"
                 >
@@ -234,19 +253,21 @@ export function FanChat({
               <div className="flex items-center justify-between px-2 text-[10px] font-medium text-foreground-muted tabular-nums">
                 <span>Moderated · 5 msgs / 10s</span>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFeedback({
-                        kind: "moderation",
-                        message:
-                          "Blocked by AI moderation preview (HTTP 422). Message was not saved or broadcast.",
-                      })
-                    }
-                    className="rounded-full bg-surface px-2 py-0.5 font-semibold text-foreground-muted shadow-xs hover:text-wicket"
-                  >
-                    Preview 422
-                  </button>
+                  {!isApiLive && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFeedback({
+                          kind: "moderation",
+                          message:
+                            "Blocked by AI moderation preview (HTTP 422). Message was not saved or broadcast.",
+                        })
+                      }
+                      className="rounded-full bg-surface px-2 py-0.5 font-semibold text-foreground-muted shadow-xs hover:text-wicket"
+                    >
+                      Preview 422
+                    </button>
+                  )}
                   <span>
                     {draft.length}/{MAX_LENGTH}
                   </span>

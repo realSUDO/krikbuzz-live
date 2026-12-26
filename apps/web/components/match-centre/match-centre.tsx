@@ -314,20 +314,20 @@ export function MatchCentre() {
     setLiveAnnouncement("Mock match state reset.");
   }
 
-  async function handleSendChat(text: string) {
-    if (!currentUser) return;
+  async function handleSendChat(text: string): Promise<boolean> {
+    if (!currentUser) return false;
     setChatError(null);
 
     if (isApiLive && authToken) {
       const res = await postChatMessage(MOCK_DATASET.match.id, authToken, text);
       if (!res.ok) {
         setChatError(res.error);
-        return;
+        return false;
       }
       setChatMessages((prev) =>
         prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]
       );
-      return;
+      return true;
     }
 
     const nextMsg: ChatMessage = {
@@ -339,6 +339,7 @@ export function MatchCentre() {
       createdAt: new Date().toISOString(),
     };
     setChatMessages((prev) => [...prev, nextMsg]);
+    return true;
   }
 
   async function handlePredictionSubmit(bucket: PredictionBucket) {
@@ -644,6 +645,7 @@ export function MatchCentre() {
                           currentUser={currentUser}
                           onRequestSignIn={() => setAuthModalOpen(true)}
                           connectionState={connectionState}
+                          isApiLive={isApiLive}
                           viewState={viewState}
                           onRetry={() => setViewState("ready")}
                           externalError={chatError}
@@ -665,6 +667,9 @@ export function MatchCentre() {
                           currentUser={currentUser}
                           onRequestSignIn={() => setAuthModalOpen(true)}
                           connectionState={connectionState}
+                          matchId={liveMatchMeta.id}
+                          isApiLive={isApiLive}
+                          authToken={authToken}
                           viewState={viewState}
                           onRetry={() => setViewState("ready")}
                           embedded
@@ -780,6 +785,7 @@ export function MatchCentre() {
                     currentUser={currentUser}
                     onRequestSignIn={() => setAuthModalOpen(true)}
                     connectionState={connectionState}
+                    isApiLive={isApiLive}
                     viewState={viewState}
                     onRetry={() => setViewState("ready")}
                     externalError={chatError}
@@ -803,6 +809,9 @@ export function MatchCentre() {
                 currentUser={currentUser}
                 onRequestSignIn={() => setAuthModalOpen(true)}
                 connectionState={connectionState}
+                matchId={liveMatchMeta.id}
+                isApiLive={isApiLive}
+                authToken={authToken}
                 viewState={viewState}
                 onRetry={() => setViewState("ready")}
               />
@@ -813,7 +822,7 @@ export function MatchCentre() {
 
       <footer className="hidden border-t border-border bg-surface py-4 lg:block">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 text-[11px] text-foreground-subtle">
-          <span>Krikbuzz Live · Stage 4 Auth &amp; Fan Interaction</span>
+          <span>Krikbuzz Live · Stage 5 AI Integration</span>
           <span className="font-mono text-foreground-muted">
             {isApiLive
               ? `Live API + WS mode · seq ${lastSeq}`
