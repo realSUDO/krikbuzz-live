@@ -13,13 +13,28 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  applicationName: "Krikbuzz Live",
   title: "Krikbuzz Live — Real-Time Cricket Match Centre",
   description:
     "Mobile-first real-time cricket match centre with ball-by-ball timeline, grounded AI commentary, over predictions, leaderboard, and fan chat.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Krikbuzz",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F8F9FF",
+  themeColor: "#00437E",
   colorScheme: "light",
 };
 
