@@ -88,23 +88,18 @@ function MatchCardItem({
     <>
       {/* Header: series · badge */}
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[11px] font-semibold leading-tight text-foreground-muted">
+        <span className="truncate text-[11px] font-medium leading-tight text-foreground-muted">
           {match.series}
         </span>
         <StatusBadge status={match.status} time={match.time} />
       </div>
 
-      {/* White inner score box */}
-      <div className="flex flex-col gap-2.5 rounded-xl bg-surface px-4 py-3 shadow-xs">
+      {/* Team scores — clean flat rows */}
+      <div className="flex flex-col gap-2 border-y border-border py-2.5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              className={cn(
-                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-foreground",
-                match.team1.avatarPastel
-              )}
-            >
-              {match.team1.code.slice(0, 2)}
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface-elevated font-mono text-[10px] font-bold text-foreground">
+              {match.team1.code.slice(0, 3)}
             </span>
             <span
               className={cn(
@@ -135,13 +130,8 @@ function MatchCardItem({
 
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              className={cn(
-                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-foreground",
-                match.team2.avatarPastel
-              )}
-            >
-              {match.team2.code.slice(0, 2)}
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface-elevated font-mono text-[10px] font-bold text-foreground">
+              {match.team2.code.slice(0, 3)}
             </span>
             <span
               className={cn(
@@ -157,7 +147,7 @@ function MatchCardItem({
               className={cn(
                 "shrink-0 font-mono leading-none tabular-nums",
                 match.team2Batting
-                  ? "text-[18px] font-black text-foreground"
+                  ? "text-base font-black text-foreground"
                   : "text-sm font-bold text-foreground-muted"
               )}
             >
@@ -173,8 +163,8 @@ function MatchCardItem({
         </div>
       </div>
 
-      {/* Status / chase equation pill */}
-      <div className="flex items-center justify-between gap-2 rounded-full bg-surface px-4 py-2">
+      {/* Status / chase equation */}
+      <div className="flex items-center justify-between gap-2">
         <span
           className={cn(
             "truncate text-xs font-semibold leading-snug",
@@ -191,7 +181,7 @@ function MatchCardItem({
       </div>
 
       {/* Crease summary + CTA */}
-      <div className="flex items-center justify-between gap-2 px-1">
+      <div className="flex items-center justify-between gap-2">
         {match.creaseNote ? (
           <p className="truncate text-[11px] font-medium text-foreground-muted tabular-nums">
             {match.creaseNote}
@@ -203,8 +193,8 @@ function MatchCardItem({
         )}
 
         {interactive && (
-          <span className="shrink-0 text-[11px] font-bold text-lime">
-            {isActive ? "Ball-by-ball →" : "Open →"}
+          <span className="shrink-0 text-[11px] font-semibold text-lime">
+            {isActive ? "Open match →" : "Open →"}
           </span>
         )}
       </div>
@@ -218,11 +208,10 @@ function MatchCardItem({
         onClick={() => onSelect?.(match.id)}
         aria-current={isActive ? "true" : undefined}
         className={cn(
-          "flex h-full w-full flex-col gap-3 rounded-2xl border p-4 text-left transition-all duration-150",
-          match.pastel,
+          "flex h-full w-full flex-col gap-3 rounded-2xl border bg-surface p-4 text-left transition-colors duration-150",
           isActive
-            ? "border-lime-border shadow-md"
-            : "border-transparent hover:border-lime-border hover:shadow-md"
+            ? "border-lime-border"
+            : "border-border hover:border-border-strong"
         )}
       >
         {cardBody}
@@ -231,12 +220,7 @@ function MatchCardItem({
   }
 
   return (
-    <article
-      className={cn(
-        "flex h-full w-full flex-col gap-3 rounded-2xl border border-transparent p-4",
-        match.pastel
-      )}
-    >
+    <article className="flex h-full w-full flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
       {cardBody}
     </article>
   );
@@ -301,11 +285,10 @@ export function MatchTickerStrip({
                 onClick={() => onSelectMatch(match.id)}
                 aria-current={isActive ? "true" : undefined}
                 className={cn(
-                  "min-w-[225px] shrink-0 rounded-2xl border px-3.5 py-2.5 text-left transition-all",
-                  match.pastel,
+                  "min-w-[225px] shrink-0 rounded-xl border bg-surface px-3.5 py-2.5 text-left transition-colors",
                   isActive
-                    ? "border-lime-border shadow-sm ring-1 ring-lime/25"
-                    : "border-transparent hover:border-lime-border"
+                    ? "border-lime-border"
+                    : "border-border hover:border-border-strong"
                 )}
               >
                 {inner}
@@ -316,10 +299,7 @@ export function MatchTickerStrip({
           return (
             <div
               key={match.id}
-              className={cn(
-                "min-w-[215px] shrink-0 rounded-2xl border border-transparent px-3.5 py-2.5 opacity-90",
-                match.pastel
-              )}
+              className="min-w-[215px] shrink-0 rounded-xl border border-border bg-surface px-3.5 py-2.5 opacity-90"
             >
               {inner}
             </div>
@@ -377,7 +357,7 @@ function QuickCheckSection({
       </div>
 
       {/* Recent Balls Pulse Strip */}
-      <div className="rounded-2xl bg-pastel-periwinkle p-3.5">
+      <div className="rounded-2xl border border-border bg-surface p-3.5">
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-foreground">
             Last 10 Deliveries
@@ -386,19 +366,19 @@ function QuickCheckSection({
             <button
               type="button"
               onClick={onOpenLive}
-              className="rounded-full bg-surface px-3 py-0.5 text-[11px] font-bold text-lime shadow-xs transition-colors hover:bg-lime-soft"
+              className="text-[11px] font-semibold text-lime transition-colors hover:underline"
             >
               Full timeline →
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1.5 overflow-x-auto rounded-xl bg-surface px-3 py-2.5 no-scrollbar">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {recentBalls.map((ball) => (
             <span
               key={ball.seq}
-              title={`Over ${ball.over - 1}.${ball.ballInOver} · seq #${ball.seq}`}
+              title={`Over ${ball.over - 1}.${ball.ballInOver}`}
               className={cn(
-                "inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-lg border px-1.5 font-mono text-xs font-bold tabular-nums",
+                "inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md border px-1.5 font-mono text-xs font-bold tabular-nums",
                 getBallChipClasses(ball)
               )}
             >
@@ -408,102 +388,94 @@ function QuickCheckSection({
         </div>
       </div>
 
-      {/* 2x2 / 4-col Quick Glance Pastel Bento */}
+      {/* 2x2 / 4-col Quick Glance Grid */}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <div className="rounded-2xl bg-pastel-sky p-3">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
+        <div className="rounded-xl border border-border bg-surface p-3 tabular-nums">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
             Run Rate
           </p>
-          <div className="mt-1.5 rounded-xl bg-surface px-3 py-2 tabular-nums">
-            <p className="font-mono text-base font-black text-foreground">
-              {formatRunRate(innings.score.runRate)}
-            </p>
-            <p className="text-[10px] font-semibold text-lime">
-              {innings.innings === 2 && match.target > 0
-                ? `RRR ${formatRunRate(rrr)}`
-                : "1st innings"}
-            </p>
-          </div>
+          <p className="mt-1 font-mono text-base font-black text-foreground">
+            {formatRunRate(innings.score.runRate)}
+          </p>
+          <p className="text-[10px] font-semibold text-lime">
+            {innings.innings === 2 && match.target > 0
+              ? `RRR ${formatRunRate(rrr)}`
+              : "1st innings"}
+          </p>
         </div>
 
-        <div className="rounded-2xl bg-pastel-mint p-3">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
+        <div className="rounded-xl border border-border bg-surface p-3 tabular-nums">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
             Partnership
           </p>
-          <div className="mt-1.5 rounded-xl bg-surface px-3 py-2 tabular-nums">
-            <p className="font-mono text-base font-black text-foreground">
-              {match.currentPartnership ? (
-                <>
-                  {match.currentPartnership.runs}
-                  <span className="ml-1 text-xs font-semibold text-foreground-subtle">
-                    ({match.currentPartnership.balls})
-                  </span>
-                </>
-              ) : (
-                "—"
-              )}
-            </p>
-            <p className="truncate text-[10px] font-medium text-foreground-muted">
-              {match.currentPartnership?.batter1Name &&
-              match.currentPartnership?.batter2Name
-                ? `${match.currentPartnership.batter1Name} · ${match.currentPartnership.batter2Name}`
-                : "Waiting for play"}
-            </p>
-          </div>
+          <p className="mt-1 font-mono text-base font-black text-foreground">
+            {match.currentPartnership ? (
+              <>
+                {match.currentPartnership.runs}
+                <span className="ml-1 text-xs font-semibold text-foreground-subtle">
+                  ({match.currentPartnership.balls})
+                </span>
+              </>
+            ) : (
+              "—"
+            )}
+          </p>
+          <p className="truncate text-[10px] text-foreground-muted">
+            {match.currentPartnership?.batter1Name &&
+            match.currentPartnership?.batter2Name
+              ? `${match.currentPartnership.batter1Name} · ${match.currentPartnership.batter2Name}`
+              : "Waiting for play"}
+          </p>
         </div>
 
-        <div className="rounded-2xl bg-pastel-butter p-3">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
+        <div className="rounded-xl border border-border bg-surface p-3 tabular-nums">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
             Top Scorer
           </p>
-          <div className="mt-1.5 rounded-xl bg-surface px-3 py-2 tabular-nums">
-            <p className="font-mono text-base font-black text-foreground">
-              {topBatter ? (
-                <>
-                  {topBatter.runs}
-                  {!topBatter.isOut ? "*" : ""}
-                  <span className="ml-1 text-xs font-semibold text-foreground-subtle">
-                    ({topBatter.balls})
-                  </span>
-                </>
-              ) : (
-                "—"
-              )}
-            </p>
-            <p className="truncate text-[10px] font-medium text-foreground-muted">
-              {topBatter?.name ?? "No balls yet"}
-            </p>
-          </div>
+          <p className="mt-1 font-mono text-base font-black text-foreground">
+            {topBatter ? (
+              <>
+                {topBatter.runs}
+                {!topBatter.isOut ? "*" : ""}
+                <span className="ml-1 text-xs font-semibold text-foreground-subtle">
+                  ({topBatter.balls})
+                </span>
+              </>
+            ) : (
+              "—"
+            )}
+          </p>
+          <p className="truncate text-[10px] text-foreground-muted">
+            {topBatter?.name ?? "No balls yet"}
+          </p>
         </div>
 
-        <div className="rounded-2xl bg-pastel-rose p-3">
+        <div className="rounded-xl border border-border bg-surface p-3 tabular-nums">
           <p className="text-[10px] font-bold uppercase tracking-wider text-wicket">
             Last Wicket
           </p>
-          <div className="mt-1.5 rounded-xl bg-surface px-3 py-2 tabular-nums">
-            <p className="truncate text-xs font-bold text-foreground">
-              {match.lastWicket ?? "No wickets yet"}
-            </p>
-            <p className="truncate text-[10px] font-medium text-foreground-subtle">
-              {innings.score.wickets} down in {innings.score.overs} ov
-            </p>
-          </div>
+          <p className="mt-1 truncate text-xs font-bold text-foreground">
+            {match.lastWicket ?? "No wickets yet"}
+          </p>
+          <p className="truncate text-[10px] text-foreground-subtle">
+            {innings.score.wickets} down in {innings.score.overs} ov
+          </p>
         </div>
       </div>
 
       {/* Key Moments + Inline Predict Teaser */}
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
-        <div className="rounded-2xl bg-surface-elevated p-3.5 md:col-span-8">
+        <div className="rounded-xl border border-border bg-surface p-3.5 md:col-span-8">
           <p className="mb-2 text-xs font-bold text-foreground">Key Moments</p>
           <div className="flex gap-2 overflow-x-auto pb-0.5 no-scrollbar">
             {keyMoments.map((m) => (
               <div
                 key={m.seq}
-                className="flex min-w-[160px] shrink-0 items-center gap-2.5 rounded-xl bg-surface px-3 py-2 shadow-xs"
+                className="flex min-w-[155px] shrink-0 items-center gap-2.5 rounded-lg border border-border bg-surface-sunken px-2.5 py-2"
               >
                 <span
                   className={cn(
-                    "inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-lg border font-mono text-xs font-bold",
+                    "inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md border font-mono text-xs font-bold",
                     getBallChipClasses(m)
                   )}
                 >
@@ -525,17 +497,17 @@ function QuickCheckSection({
         <button
           type="button"
           onClick={onOpenLive}
-          className="flex flex-col justify-between gap-2 rounded-2xl bg-pastel-peach p-3.5 text-left transition-shadow hover:shadow-md md:col-span-4"
+          className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left transition-colors hover:border-lime-border md:col-span-4"
         >
           <div className="flex w-full items-center justify-between gap-2">
             <span className="text-xs font-bold text-foreground">
               Predict Over {predictionWindow.over}
             </span>
-            <span className="rounded-full bg-surface px-2.5 py-0.5 text-[10px] font-bold text-lime">
+            <span className="font-mono text-[10px] font-bold text-lime">
               {submittedBucket ? `Locked ${submittedBucket}` : "Open"}
             </span>
           </div>
-          <div className="flex w-full items-center justify-between rounded-full bg-surface px-3.5 py-2 text-xs font-semibold text-foreground">
+          <div className="flex w-full items-center justify-between border-t border-border pt-2 text-xs font-semibold text-foreground-muted">
             <span>0–5 · 6–10 · 11+</span>
             <span className="text-lime">Pick →</span>
           </div>
@@ -571,7 +543,15 @@ export function MatchFeed({
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const liveMatches = matches.filter((m) => m.status === "live");
-  const otherMatches = matches.filter((m) => m.status !== "live");
+  const featuredMatches =
+    liveMatches.length > 0
+      ? liveMatches
+      : activeMatchId
+        ? matches.filter((m) => m.id === activeMatchId)
+        : [];
+  const otherMatches = matches.filter(
+    (m) => !featuredMatches.some((fm) => fm.id === m.id)
+  );
 
   const filters: Array<{ id: Filter; label: string; pastel: string }> = [
     { id: "all", label: "All", pastel: "" },
@@ -629,28 +609,30 @@ export function MatchFeed({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* 1. Live Matches Above */}
+      {/* 1. Live Matches Above (falls back to active match card when scheduled/completed) */}
       <section aria-label="Live matches" className="space-y-3">
         <div className="flex items-center justify-between gap-2 px-0.5">
           <div className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-wicket animate-pulse" aria-hidden="true" />
+            {liveMatches.length > 0 && (
+              <span className="h-2 w-2 rounded-full bg-wicket animate-pulse" aria-hidden="true" />
+            )}
             <h2 className="text-sm font-bold tracking-tight text-foreground">
-              Live Now
+              {liveMatches.length > 0 ? "Live Now" : "Active Match"}
             </h2>
           </div>
           <span className="font-mono text-[11px] font-semibold text-foreground-subtle tabular-nums">
-            {liveMatches.length} active
+            {liveMatches.length > 0 ? `${liveMatches.length} active` : "Featured"}
           </span>
         </div>
 
-        {liveMatches.length === 0 ? (
+        {featuredMatches.length === 0 ? (
           <SectionEmpty
             title="No match live right now"
-            description="Open the demo match below to follow live updates once play begins."
+            description="Open the active match below to follow live updates once play begins."
           />
         ) : (
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-            {liveMatches.map((m) => (
+            {featuredMatches.map((m) => (
               <MatchCardItem
                 key={m.id}
                 match={m}

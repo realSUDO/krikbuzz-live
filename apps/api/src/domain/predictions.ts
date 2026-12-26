@@ -23,3 +23,14 @@ export function scorePredictionBucket(
   if (diff === 1) return { points: 3, outcome: 'adjacent' };
   return { points: 0, outcome: 'miss' };
 }
+
+export function getOpenPredictionOver(params: {
+  legalBalls: number;
+  hasAnyInningsDelivery: boolean;
+  maxOvers: number;
+}): number | null {
+  const nextOver = !params.hasAnyInningsDelivery
+    ? 1
+    : Math.floor(params.legalBalls / 6) + 2;
+  return nextOver <= params.maxOvers ? nextOver : null;
+}

@@ -4,78 +4,252 @@
   color-scheme: light;
 
   /* ══════════════════════════════════════════════════════════════════
-     Cricbuzz Pastel — phone-first rounded minimal design system
-     Cool blue-tinted daylight surfaces + multi-pastel card accents
-     Crisp tabular score typography
+     Stage 6.5 — Dual Theme (UQ-65-01)
+     Light: Soft Pastel Editorial (daylight calm, hairline hierarchy)
+     Dark (< lg): True OLED Green-Black (brief.md §9 & P11)
+     Dark (>= lg): Softer Charcoal-Forest (long multi-hour sessions)
   ══════════════════════════════════════════════════════════════════ */
 
-  /* ── Page surfaces ── */
-  --background:        #F8F9FF;   /* cool blue-tinted daylight           */
-  --surface:           #FFFFFF;   /* pure white card                     */
-  --surface-elevated:  #EEF1FB;   /* slightly deeper for section headers */
-  --surface-sunken:    #F3F5FD;   /* inner wells, table rows             */
+  /* ── Page surfaces (Light Mode) ── */
+  --background:        #FAFBFD;
+  --surface:           #FFFFFF;
+  --surface-elevated:  #F1F4F9;
+  --surface-sunken:    #F5F7FB;
 
   /* ── Typography ── */
-  --foreground:        #0D1B2A;   /* near-black navy                     */
-  --foreground-muted:  #3D5166;   /* mid blue-slate                      */
-  --foreground-subtle: #8899AA;   /* soft blue-gray                      */
+  --foreground:        #111827;
+  --foreground-muted:  #4B5A6B;
+  --foreground-subtle: #6E7D8E;
 
   /* ── Borders ── */
-  --border:            #E0E5F2;   /* hairline                            */
-  --border-strong:     #C8D2E8;   /* visible rule                        */
+  --border:            #E3E7F0;
+  --border-strong:     #CBD3E1;
 
-  /* ── Primary (cerulean navy) ── */
-  --accent:            #00437E;
-  --accent-hover:      #003368;
+  /* ── Primary accent (deep slate-blue in light mode) ── */
+  --accent:            #0F4C81;
+  --accent-hover:      #0B3B65;
   --accent-fg:         #FFFFFF;
-  --accent-soft:       #DCEEFF;   /* pastel sky — live matches           */
-  --accent-soft-hover: #C6E5FF;
-  --accent-border:     #96C8F5;
+  --accent-soft:       #EBF2F8;
+  --accent-soft-hover: #DCE8F3;
+  --accent-border:     #B8CEE2;
 
-  /* ── Pastel spectrum (card fills) ── */
-  --pastel-sky:        #DCEEFF;   /* primary — live / active             */
-  --pastel-periwinkle: #E4E6FF;   /* boundary 4s                         */
-  --pastel-mint:       #D6F5E3;   /* green / live dot                    */
-  --pastel-peach:      #FFE6D6;   /* secondary / leather ball            */
-  --pastel-butter:     #FFF2CC;   /* six 6s / gold                       */
-  --pastel-rose:       #FFE0E9;   /* wicket                              */
+  /* ── Whisper-soft pastel rainbow spectrum (calm, airy, zero harshness) ── */
+  --pastel-sky:               #EEF5FC;
+  --pastel-sky-border:        #D4E4F4;
+  --pastel-periwinkle:        #F1F2FC;
+  --pastel-periwinkle-border: #D9DDF5;
+  --pastel-mint:              #ECF7F1;
+  --pastel-mint-border:       #CBE6D7;
+  --pastel-peach:             #FCF1EB;
+  --pastel-peach-border:      #F0D7CA;
+  --pastel-butter:            #FBF6E6;
+  --pastel-butter-border:     #EFE2BC;
+  --pastel-rose:              #FCEEEF;
+  --pastel-rose-border:       #F2CDD2;
 
   /* ── Semantic accent colours ── */
-  --live:              #1A7A45;
+  --live:              #166534;
   --live-soft:         var(--pastel-mint);
-  --live-border:       #7DD4A5;
+  --live-border:       #B8DFC6;
 
   --wicket:            #B91C1C;
   --wicket-soft:       var(--pastel-rose);
-  --wicket-border:     #F5A0B0;
+  --wicket-border:     #F5C2C2;
 
-  --boundary:          #2D4AAB;
+  --boundary:          #3751A0;
   --boundary-soft:     var(--pastel-periwinkle);
-  --boundary-border:   #9EA8F0;
+  --boundary-border:   #CBD2F2;
 
-  --six:               #9A6500;
+  --six:               #92620A;
   --six-soft:          var(--pastel-butter);
-  --six-border:        #EDD070;
+  --six-border:        #F0DFA8;
 
   /* ── Connection states ── */
-  --status-reconnecting:      #9A6500;
-  --status-reconnecting-soft: var(--pastel-butter);
-  --status-offline:           #64748B;
-  --status-offline-soft:      #EEF1FB;
-  --status-stale:             #9A3412;
-  --status-stale-soft:        var(--pastel-peach);
+  --status-reconnecting:        #92620A;
+  --status-reconnecting-soft:   var(--pastel-butter);
+  --status-reconnecting-border: var(--six-border);
+  --status-offline:             #4B5A6B;
+  --status-offline-soft:        #EFF2F7;
+  --status-offline-border:      #CBD3E1;
+  --status-stale:               #8C4B36;
+  --status-stale-soft:          var(--pastel-peach);
+  --status-stale-border:        #E7C8BA;
 
-  /* ── Secondary (leather / peach) ── */
-  --secondary:         #9A442D;
+  /* ── Secondary (terracotta / peach) ── */
+  --secondary:         #8C4B36;
   --secondary-soft:    var(--pastel-peach);
-  --secondary-border:  #F5B090;
+  --secondary-border:  #E7C8BA;
 
-  /* ── Radii — generous per spec ── */
-  --radius-sm:   0.5rem;    /*  8px */
-  --radius-md:   0.875rem;  /* 14px */
-  --radius-lg:   1.25rem;   /* 20px */
-  --radius-xl:   1.5rem;    /* 24px */
+  /* ── Radii ── */
+  --radius-sm:   0.5rem;
+  --radius-md:   0.75rem;
+  --radius-lg:   1rem;
+  --radius-xl:   1.25rem;
   --radius-pill: 9999px;
+}
+
+/* ── Dark Mode — Mobile (< lg): True OLED Green-Black ── */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background:        #050706;
+  --surface:           #0E1311;
+  --surface-elevated:  #141B18;
+  --surface-sunken:    #090D0B;
+
+  --foreground:        #F2F5F2;
+  --foreground-muted:  #9CAFA5;
+  --foreground-subtle: #6F8278;
+
+  --border:            #1F2924;
+  --border-strong:     #2E3B35;
+
+  /* Restrained broadcast lime accent (brief.md §9 & P11) */
+  --accent:            #A3E635;
+  --accent-hover:      #B5EE53;
+  --accent-fg:         #081204;
+  --accent-soft:       #16260E;
+  --accent-soft-hover: #1E3313;
+  --accent-border:     #365322;
+
+  --pastel-sky:               #0C1620;
+  --pastel-sky-border:        #1B2E40;
+  --pastel-periwinkle:        #101220;
+  --pastel-periwinkle-border: #22263F;
+  --pastel-mint:              #091711;
+  --pastel-mint-border:       #183527;
+  --pastel-peach:             #1B120E;
+  --pastel-peach-border:      #38251C;
+  --pastel-butter:            #19150B;
+  --pastel-butter-border:     #362D18;
+  --pastel-rose:              #1E0E10;
+  --pastel-rose-border:       #422024;
+
+  --live:              #86EFAC;
+  --live-soft:         #0E2318;
+  --live-border:       #1F4A33;
+
+  --wicket:            #F87171;
+  --wicket-soft:       #2A1214;
+  --wicket-border:     #5C262B;
+
+  --boundary:          #93C5FD;
+  --boundary-soft:     #111D2D;
+  --boundary-border:   #243F61;
+
+  --six:               #FCD34D;
+  --six-soft:          #261F0D;
+  --six-border:        #4F401A;
+
+  --status-reconnecting:        #FCD34D;
+  --status-reconnecting-soft:   #261F0D;
+  --status-reconnecting-border: #4F401A;
+  --status-offline:             #9CAFA5;
+  --status-offline-soft:        #141B18;
+  --status-offline-border:      #2E3B35;
+  --status-stale:               #FDBA74;
+  --status-stale-soft:          #271A11;
+  --status-stale-border:        #523623;
+
+  --secondary:         #FDBA74;
+  --secondary-soft:    #271A11;
+  --secondary-border:  #523623;
+}
+
+/* ── Dark Mode — Desktop (>= lg): Softer Charcoal-Forest ── */
+@media (min-width: 1024px) {
+  html[data-theme="dark"] {
+    --background:        #101513;
+    --surface:           #171E1B;
+    --surface-elevated:  #1E2723;
+    --surface-sunken:    #131917;
+
+    --foreground:        #EDF2EE;
+    --foreground-muted:  #A2B3AA;
+    --foreground-subtle: #788A80;
+
+    --border:            #28332E;
+    --border-strong:     #36443D;
+
+    --accent-soft:       #1B2B14;
+    --accent-soft-hover: #24381A;
+    --accent-border:     #3D5C28;
+
+    --pastel-sky:               #131F2A;
+    --pastel-sky-border:        #223548;
+    --pastel-periwinkle:        #171A29;
+    --pastel-periwinkle-border: #2B3049;
+    --pastel-mint:              #12221B;
+    --pastel-mint-border:       #213D30;
+    --pastel-peach:             #251A15;
+    --pastel-peach-border:      #422E24;
+    --pastel-butter:            #221D11;
+    --pastel-butter-border:     #403620;
+    --pastel-rose:              #291518;
+    --pastel-rose-border:       #4D262B;
+
+    --live-soft:         #142B1E;
+    --wicket-soft:       #30181A;
+    --boundary-soft:     #172436;
+    --six-soft:          #2D2512;
+    --secondary-soft:    #2E2016;
+
+    --status-reconnecting-soft: #2D2512;
+    --status-offline-soft:      #1E2723;
+    --status-stale-soft:        #2E2016;
+  }
+}
+
+/* Fallback if JS is disabled and OS prefers dark */
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    color-scheme: dark;
+    --background: #050706;
+    --surface: #0E1311;
+    --surface-elevated: #141B18;
+    --surface-sunken: #090D0B;
+    --foreground: #F2F5F2;
+    --foreground-muted: #9CAFA5;
+    --foreground-subtle: #6F8278;
+    --border: #1F2924;
+    --border-strong: #2E3B35;
+    --accent: #A3E635;
+    --accent-hover: #B5EE53;
+    --accent-fg: #081204;
+    --accent-soft: #16260E;
+    --accent-soft-hover: #1E3313;
+    --accent-border: #365322;
+    --pastel-sky: #111D2D;
+    --pastel-periwinkle: #111D2D;
+    --pastel-mint: #0E2318;
+    --pastel-peach: #271A11;
+    --pastel-butter: #261F0D;
+    --pastel-rose: #2A1214;
+    --live: #86EFAC;
+    --live-soft: #0E2318;
+    --live-border: #1F4A33;
+    --wicket: #F87171;
+    --wicket-soft: #2A1214;
+    --wicket-border: #5C262B;
+    --boundary: #93C5FD;
+    --boundary-soft: #111D2D;
+    --boundary-border: #243F61;
+    --six: #FCD34D;
+    --six-soft: #261F0D;
+    --six-border: #4F401A;
+    --status-reconnecting: #FCD34D;
+    --status-reconnecting-soft: #261F0D;
+    --status-reconnecting-border: #4F401A;
+    --status-offline: #9CAFA5;
+    --status-offline-soft: #141B18;
+    --status-offline-border: #2E3B35;
+    --status-stale: #FDBA74;
+    --status-stale-soft: #271A11;
+    --status-stale-border: #523623;
+    --secondary: #FDBA74;
+    --secondary-soft: #271A11;
+    --secondary-border: #523623;
+  }
 }
 
 @theme inline {
@@ -91,11 +265,11 @@
   --color-border:        var(--border);
   --color-border-strong: var(--border-strong);
 
-  /* "lime" = primary navy so all existing classnames keep working */
+  /* Accent alias keeps existing utility names working across both themes */
   --color-lime:            var(--accent);
   --color-lime-hover:      var(--accent-hover);
   --color-lime-foreground: var(--accent-fg);
-  --color-lime-soft:       var(--pastel-sky);
+  --color-lime-soft:       var(--accent-soft);
   --color-lime-border:     var(--accent-border);
 
   --color-secondary:        var(--secondary);
@@ -118,20 +292,29 @@
   --color-six-soft:   var(--six-soft);
   --color-six-border: var(--six-border);
 
-  --color-reconnecting:      var(--status-reconnecting);
-  --color-reconnecting-soft: var(--status-reconnecting-soft);
-  --color-offline:           var(--status-offline);
-  --color-offline-soft:      var(--status-offline-soft);
-  --color-stale:             var(--status-stale);
-  --color-stale-soft:        var(--status-stale-soft);
+  --color-reconnecting:        var(--status-reconnecting);
+  --color-reconnecting-soft:   var(--status-reconnecting-soft);
+  --color-reconnecting-border: var(--status-reconnecting-border);
+  --color-offline:             var(--status-offline);
+  --color-offline-soft:        var(--status-offline-soft);
+  --color-offline-border:      var(--status-offline-border);
+  --color-stale:               var(--status-stale);
+  --color-stale-soft:          var(--status-stale-soft);
+  --color-stale-border:        var(--status-stale-border);
 
-  /* Pastel fills — directly usable as bg-pastel-* */
-  --color-pastel-sky:        var(--pastel-sky);
-  --color-pastel-periwinkle: var(--pastel-periwinkle);
-  --color-pastel-mint:       var(--pastel-mint);
-  --color-pastel-peach:      var(--pastel-peach);
-  --color-pastel-butter:     var(--pastel-butter);
-  --color-pastel-rose:       var(--pastel-rose);
+  /* Whisper-soft pastel rainbow fills & borders */
+  --color-pastel-sky:               var(--pastel-sky);
+  --color-pastel-sky-border:        var(--pastel-sky-border);
+  --color-pastel-periwinkle:        var(--pastel-periwinkle);
+  --color-pastel-periwinkle-border: var(--pastel-periwinkle-border);
+  --color-pastel-mint:              var(--pastel-mint);
+  --color-pastel-mint-border:       var(--pastel-mint-border);
+  --color-pastel-peach:             var(--pastel-peach);
+  --color-pastel-peach-border:      var(--pastel-peach-border);
+  --color-pastel-butter:            var(--pastel-butter);
+  --color-pastel-butter-border:     var(--pastel-butter-border);
+  --color-pastel-rose:              var(--pastel-rose);
+  --color-pastel-rose-border:       var(--pastel-rose-border);
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -143,12 +326,12 @@
   html, body {
     background-color: var(--background);
     color: var(--foreground);
-    overflow-x: clip;
   }
 
   body {
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: clip;
   }
 
   :focus-visible {
@@ -172,7 +355,7 @@
   border-radius: 9999px;
 }
 
-/* Hide scrollbar for filter pills */
+/* Hide scrollbar for horizontal strips */
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 

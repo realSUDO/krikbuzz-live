@@ -416,7 +416,7 @@ export function useLiveMatch(
     source,
     detail,
     liveBalls,
-    liveChatMessages,
+    liveChatMessages: liveChatMessages.filter((m) => m.matchId === matchId),
     leaderboardVersion,
     connectionState,
     lastSeq,

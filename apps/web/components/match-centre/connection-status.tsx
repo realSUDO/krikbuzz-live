@@ -31,7 +31,7 @@ const STATUS_META: Record<
     bannerTitle: "Reconnecting to match feed",
     bannerBody: () =>
       "Holding your last synced ball. Any missed deliveries catch up automatically once connected.",
-    bannerClass: "border-six-border bg-pastel-butter text-foreground",
+    bannerClass: "border-reconnecting-border bg-reconnecting-soft text-foreground",
   },
   offline: {
     label: "Offline",
@@ -41,7 +41,7 @@ const STATUS_META: Record<
       time
         ? `Last updated at ${time}. Predictions, chat, and Ask AI are paused until you reconnect.`
         : "Predictions, chat, and Ask AI are paused until you reconnect.",
-    bannerClass: "border-border-strong bg-surface-elevated text-foreground",
+    bannerClass: "border-offline-border bg-offline-soft text-foreground",
   },
   stale: {
     label: "Stale",
@@ -51,7 +51,7 @@ const STATUS_META: Record<
       time
         ? `No new updates since ${time}. Scoreboard may be behind live play.`
         : "Scoreboard may be behind live play.",
-    bannerClass: "border-secondary-border bg-pastel-peach text-foreground",
+    bannerClass: "border-stale-border bg-stale-soft text-foreground",
   },
 };
 

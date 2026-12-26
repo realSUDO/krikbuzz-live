@@ -11,7 +11,7 @@ import type {
 export type ConnectionState = "live" | "reconnecting" | "offline" | "stale";
 export type ViewState = "ready" | "loading" | "empty" | "error";
 export type DesktopNavTab = "matches" | "match" | "leaderboard";
-export type MobileNavTab = "feed" | "scorecard" | "fans" | "ask";
+export type MobileNavTab = "feed" | "predict" | "fans" | "ask";
 export type MatchFeedStatus = "live" | "upcoming" | "result";
 export type MatchFeedFormat = "t20" | "odi" | "test";
 
@@ -33,7 +33,7 @@ export interface MatchCardSummary {
   creaseNote?: string;
   crr?: string;
 }
-export type RailTab = "leaderboard" | "chat" | "ask";
+export type RailTab = "chat" | "ask";
 export type BallFilter = "all" | "boundaries" | "wickets";
 export type PredictionStatus = "open" | "locked" | "submitted" | "settled";
 
@@ -167,6 +167,7 @@ export interface PredictionWindow {
   over: number;
   status: PredictionStatus;
   previousSettlement: {
+    innings?: number;
     over: number;
     predictedBucket: PredictionBucket;
     actualRuns: number;

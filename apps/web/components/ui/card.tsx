@@ -11,13 +11,13 @@ export type CardTone =
   | "rose";
 
 const toneClasses: Record<CardTone, string> = {
-  surface: "bg-surface border border-border shadow-sm",
-  sky: "bg-pastel-sky border border-transparent",
-  periwinkle: "bg-pastel-periwinkle border border-transparent",
-  mint: "bg-pastel-mint border border-transparent",
-  peach: "bg-pastel-peach border border-transparent",
-  butter: "bg-pastel-butter border border-transparent",
-  rose: "bg-pastel-rose border border-transparent",
+  surface:    "bg-surface border border-border",
+  sky:        "bg-pastel-sky border border-pastel-sky-border",
+  periwinkle: "bg-pastel-periwinkle border border-pastel-periwinkle-border",
+  mint:       "bg-pastel-mint border border-pastel-mint-border",
+  peach:      "bg-pastel-peach border border-pastel-peach-border",
+  butter:     "bg-pastel-butter border border-pastel-butter-border",
+  rose:       "bg-pastel-rose border border-pastel-rose-border",
 };
 
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -44,7 +44,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-3 px-4 pt-3.5 pb-2.5",
+        "flex items-center justify-between gap-3 border-b border-foreground/[0.08] px-4 py-3",
         className
       )}
       {...props}

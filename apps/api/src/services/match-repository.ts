@@ -50,6 +50,7 @@ import {
   type DeliveryOutcome,
   type PersistedDeliveryLike,
 } from '../domain/cricket.js';
+import { getOpenPredictionOver } from '../domain/predictions.js';
 
 export type SimulationControlRow = {
   matchId: string;
@@ -482,11 +483,12 @@ export class PostgresMatchRepository implements MatchRepository {
       const hasAnyInningsDelivery = parsedDeliveries.some(
         (d) => d.inningsNumber === currentInnings.number,
       );
-      const nextOver =
-        matchRow.status === 'scheduled' && !hasAnyInningsDelivery
-          ? 1
-          : Math.floor(currentInnings.legalBalls / 6) + 2;
-      if (nextOver <= matchRow.maxOvers) {
+      const nextOver = getOpenPredictionOver({
+        legalBalls: currentInnings.legalBalls,
+        hasAnyInningsDelivery,
+        maxOvers: matchRow.maxOvers,
+      });
+      if (nextOver !== null) {
         const hasDelivery = parsedDeliveries.some(
           (d) =>
             d.inningsNumber === currentInnings.number && d.overNumber === nextOver,
