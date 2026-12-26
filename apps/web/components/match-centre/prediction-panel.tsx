@@ -572,14 +572,14 @@ export function PredictionPanel({
 
           <span
             aria-hidden="true"
-            className="relative z-10 flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/25"
+            className="relative z-10 flex h-12 w-12 items-center justify-center rounded-full bg-foreground/15 text-foreground ring-1 ring-foreground/25"
           >
             <IconLock size={22} />
           </span>
           <button
             type="button"
             onClick={onRequestSignIn}
-            className="relative z-10 rounded-full bg-white px-5 py-2.5 text-[13px] font-bold text-neutral-900 shadow-lg transition-transform hover:bg-white/95 active:scale-[0.97]"
+            className="relative z-10 rounded-full bg-surface px-5 py-2.5 text-[13px] font-bold text-foreground shadow-lg transition-transform hover:bg-surface-elevated active:scale-[0.97]"
           >
             Sign in to play
           </button>
