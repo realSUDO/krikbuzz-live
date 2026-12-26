@@ -190,6 +190,7 @@ export function MatchCentre() {
     Record<string, AskThreadError | null>
   >({});
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
+  const [logoTriggerKey, setLogoTriggerKey] = useState(1);
 
   const liveMatch = useLiveMatch(
     activeMatchId,
@@ -573,6 +574,7 @@ export function MatchCentre() {
     setDesktopTab("match");
     setMobileTab("feed");
     setMobileShowLiveDetail(true);
+    setLogoTriggerKey((k) => k + 1);
     setLiveAnnouncement(`Opened match centre for ${label}.`);
   }
 
@@ -599,6 +601,9 @@ export function MatchCentre() {
     setMobileTab(next);
     setMobileShowLiveDetail(next === "feed");
     setMobileScorecardExpanded(false);
+    if (next === "feed") {
+      setLogoTriggerKey((k) => k + 1);
+    }
     if (typeof window !== "undefined") {
       const targetY = mobileTabScrollRef.current[next] ?? 0;
       window.requestAnimationFrame(() => {
@@ -768,7 +773,13 @@ export function MatchCentre() {
 
       <TopNav
         desktopTab={desktopTab}
-        onDesktopTabChange={setDesktopTab}
+        onDesktopTabChange={(tab) => {
+          setDesktopTab(tab);
+          if (tab === "match") {
+            setLogoTriggerKey((k) => k + 1);
+          }
+        }}
+        logoTriggerKey={logoTriggerKey}
         connectionState={connectionState}
         matchStatus={liveMatchMeta?.status}
         currentUser={currentUser}

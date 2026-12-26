@@ -7,13 +7,6 @@ export type ResolvedTheme = "light" | "dark";
 
 const THEME_STORAGE_KEY = "krikbuzz_theme";
 
-function getSystemTheme(): ResolvedTheme {
-  if (typeof window === "undefined") return "light";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
-
 function applyTheme(theme: ResolvedTheme, animate = false) {
   if (typeof window === "undefined") return;
   const root = document.documentElement;
@@ -37,12 +30,12 @@ function applyTheme(theme: ResolvedTheme, animate = false) {
 }
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<ResolvedTheme>("light");
+  const [theme, setTheme] = useState<ResolvedTheme>("dark");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => {
-      let resolved: ResolvedTheme = getSystemTheme();
+      let resolved: ResolvedTheme = "dark";
       try {
         const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
         if (saved === "light" || saved === "dark") {

@@ -13,7 +13,7 @@ import {
 import { TeamFlag } from "@/components/ui/team-flag";
 import { ConnectionBadge } from "@/components/match-centre/connection-status";
 import { PlayerStats } from "@/components/match-centre/player-stats";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ProfileMenu } from "@/components/match-centre/profile-menu";
 import { StretchPill } from "@/components/ui/stretch-pill";
 import { useEffect, useRef, useState } from "react";
@@ -34,49 +34,158 @@ const DESKTOP_NAV_ITEMS: Array<{ id: DesktopNavTab; label: string }> = [
   { id: "leaderboard", label: "Leaderboard" },
 ];
 
-/* ─── Brand Logo (Minimal Stumps + Flying Bail Mark) ─── */
-export function BrandLogo() {
+const BRAND_LETTERS = [
+  { char: "K", accent: false },
+  { char: "r", accent: false },
+  { char: "i", accent: false },
+  { char: "k", accent: false },
+  { char: "b", accent: true },
+  { char: "u", accent: true },
+  { char: "z", accent: true },
+  { char: "z", accent: true },
+] as const;
+
+/* ─── Brand Logo (Minimal Stumps + Flying Bail Mark + Letter Wave) ─── */
+export function BrandLogo({ triggerKey = 0 }: { triggerKey?: number }) {
+  const [hitKey, setHitKey] = useState(0);
+  const prefersReducedMotion = useReducedMotion();
+  const animKey = prefersReducedMotion ? 0 : hitKey + triggerKey;
+
+  function triggerBowl() {
+    if (prefersReducedMotion) return;
+    setHitKey((k) => k + 1);
+  }
+
   return (
-    <span className="inline-flex items-center gap-2 select-none">
+    <span
+      onClick={triggerBowl}
+      className="inline-flex items-center gap-2 select-none"
+    >
       <svg
         viewBox="0 0 32 32"
         width={26}
         height={26}
         aria-hidden="true"
-        className="h-[26px] w-[26px] shrink-0"
+        className="h-[26px] w-[26px] shrink-0 overflow-visible"
       >
-        <rect x="7" y="11" width="3.2" height="16.5" rx="1.6" className="fill-lime" />
-        <rect x="14.4" y="10" width="3.2" height="17.5" rx="1.6" className="fill-foreground" />
-        <rect
-          x="21.8"
-          y="11.8"
-          width="3.2"
-          height="15.7"
-          rx="1.6"
-          transform="rotate(8 23.4 27.5)"
-          className="fill-lime"
-        />
-        <rect
-          x="6.8"
-          y="7.4"
-          width="8.4"
-          height="2.1"
-          rx="1.05"
-          transform="rotate(-9 11 8.45)"
-          className="fill-foreground"
-        />
-        <rect
-          x="18.2"
-          y="4.4"
-          width="8.8"
-          height="2.1"
-          rx="1.05"
-          transform="rotate(25 22.6 5.45)"
-          className="fill-wicket"
-        />
+        {/* Fast incoming cricket ball on click / Live tab open */}
+        {animKey > 0 && (
+          <motion.circle
+            key={`ball-${animKey}`}
+            cx="18"
+            cy="12"
+            r="2.1"
+            className="fill-wicket"
+            initial={{ x: -16, y: 5, opacity: 0 }}
+            animate={{
+              x: [-16, 0, 7],
+              y: [5, 0, -4],
+              opacity: [0, 1, 0],
+            }}
+            transition={{ duration: 0.28, times: [0, 0.52, 1], ease: "easeOut" }}
+          />
+        )}
+
+        {/* Left stump */}
+        <motion.g
+          key={`l-${animKey}`}
+          animate={animKey > 0 ? { rotate: [0, -4, 1.5, 0] } : undefined}
+          transition={{ duration: 0.38, delay: 0.12, ease: "easeOut" }}
+          style={{ transformBox: "fill-box", transformOrigin: "50% 100%" }}
+        >
+          <rect x="7" y="11" width="3.2" height="16.5" rx="1.6" className="fill-lime" />
+        </motion.g>
+
+        {/* Middle stump */}
+        <motion.g
+          key={`m-${animKey}`}
+          animate={animKey > 0 ? { rotate: [0, -7, 2.5, 0] } : undefined}
+          transition={{ duration: 0.4, delay: 0.13, ease: "easeOut" }}
+          style={{ transformBox: "fill-box", transformOrigin: "50% 100%" }}
+        >
+          <rect x="14.4" y="10" width="3.2" height="17.5" rx="1.6" className="fill-foreground" />
+        </motion.g>
+
+        {/* Right stump */}
+        <motion.g
+          key={`r-${animKey}`}
+          animate={animKey > 0 ? { rotate: [0, 14, -3, 0] } : undefined}
+          transition={{ duration: 0.45, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          style={{ transformBox: "fill-box", transformOrigin: "50% 100%" }}
+        >
+          <rect
+            x="21.8"
+            y="11.8"
+            width="3.2"
+            height="15.7"
+            rx="1.6"
+            transform="rotate(8 23.4 27.5)"
+            className="fill-lime"
+          />
+        </motion.g>
+
+        {/* Left bail */}
+        <motion.g
+          key={`bl-${animKey}`}
+          animate={animKey > 0 ? { y: [0, -3.5, 0], rotate: [0, -18, 0] } : undefined}
+          transition={{ duration: 0.42, delay: 0.13, ease: "easeOut" }}
+          style={{ transformBox: "fill-box", transformOrigin: "50% 50%" }}
+        >
+          <rect
+            x="6.8"
+            y="7.4"
+            width="8.4"
+            height="2.1"
+            rx="1.05"
+            transform="rotate(-9 11 8.45)"
+            className="fill-foreground"
+          />
+        </motion.g>
+
+        {/* Right flying bail — crisp 360° flip arc */}
+        <motion.g
+          key={`br-${animKey}`}
+          animate={
+            animKey > 0
+              ? { x: [0, 2.5, 0], y: [0, -7, 0], rotate: [0, 190, 360] }
+              : undefined
+          }
+          transition={{ duration: 0.52, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          style={{ transformBox: "fill-box", transformOrigin: "50% 50%" }}
+        >
+          <rect
+            x="18.2"
+            y="4.4"
+            width="8.8"
+            height="2.1"
+            rx="1.05"
+            transform="rotate(25 22.6 5.45)"
+            className="fill-wicket"
+          />
+        </motion.g>
       </svg>
-      <span className="font-display text-[21px] font-bold leading-none tracking-[0.015em] text-foreground">
-        Krik<span className="text-lime">buzz</span>
+      <span className="inline-flex font-display text-[21px] font-bold leading-none tracking-[0.015em] text-foreground">
+        {BRAND_LETTERS.map((item, idx) => (
+          <motion.span
+            key={`${idx}-${animKey}`}
+            animate={
+              animKey > 0
+                ? { y: [0, -3.5, 0], scale: [1, 1.22, 1] }
+                : undefined
+            }
+            transition={{
+              duration: 0.32,
+              delay: 0.08 + idx * 0.032,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className={cn(
+              "inline-block",
+              item.accent && "text-lime"
+            )}
+          >
+            {item.char}
+          </motion.span>
+        ))}
       </span>
     </span>
   );
@@ -86,6 +195,7 @@ export function BrandLogo() {
 export function TopNav({
   desktopTab,
   onDesktopTabChange,
+  logoTriggerKey = 0,
   connectionState,
   matchStatus,
   currentUser,
@@ -96,6 +206,7 @@ export function TopNav({
 }: {
   desktopTab: DesktopNavTab;
   onDesktopTabChange: (tab: DesktopNavTab) => void;
+  logoTriggerKey?: number;
   connectionState: ConnectionState;
   matchStatus?: MatchMeta["status"];
   currentUser: PublicUser | null;
@@ -120,7 +231,7 @@ export function TopNav({
             onClick={() => onDesktopTabChange("match")}
             aria-label="Krikbuzz Live home"
           >
-            <BrandLogo />
+            <BrandLogo triggerKey={logoTriggerKey} />
           </button>
 
           <nav

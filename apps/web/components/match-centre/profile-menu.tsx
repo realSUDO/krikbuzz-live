@@ -31,8 +31,8 @@ import {
 import { cn } from "@/lib/utils";
 
 function getCurrentResolvedTheme(): "light" | "dark" {
-  if (typeof document === "undefined") return "light";
-  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  if (typeof document === "undefined") return "dark";
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
 function toggleThemeWithTransition(): "light" | "dark" {
@@ -88,7 +88,7 @@ export function ProfileMenu({
   );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [muted, setMuted] = useState<boolean>(false);
   const [isDesktop, setIsDesktop] = useState<boolean>(false);
   const mobilePanelRef = useRef<HTMLDivElement | null>(null);
