@@ -10,19 +10,17 @@ import { loginUser, signupUser } from "@/lib/live-match-client";
 export function AuthModal({
   open,
   onClose,
-  demoUser,
   isApiLive = false,
   onSignIn,
 }: {
   open: boolean;
   onClose: () => void;
-  demoUser: PublicUser;
   isApiLive?: boolean;
   onSignIn: (user: PublicUser, token?: string) => void;
 }) {
   const [mode, setMode] = useState<"login" | "signup">("login");
-  const [name, setName] = useState(demoUser.name);
-  const [email, setEmail] = useState(demoUser.email);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -43,13 +41,7 @@ export function AuthModal({
     setError(null);
 
     if (!isApiLive) {
-      onSignIn({
-        id: demoUser.id,
-        name: name.trim() || demoUser.name,
-        email: email.trim() || demoUser.email,
-        role: "fan",
-      });
-      onClose();
+      setError("Live API is unreachable right now. Reconnect to sign in.");
       return;
     }
 
@@ -98,8 +90,8 @@ export function AuthModal({
             </h2>
             <p className="mt-1 text-xs text-foreground-muted">
               {isApiLive
-                ? "Unlocks predictions, moderated fan chat, and admin controls."
-                : "Offline mock sign-in — backend API not reachable."}
+                ? "Unlocks predictions, fan chat, and Ask AI."
+                : "Sign in is unavailable while disconnected from the live server."}
             </p>
           </div>
           <Button
@@ -157,10 +149,10 @@ export function AuthModal({
               </label>
               <Input
                 id="auth-name"
-                autoFocus={mode === "signup" || !isApiLive}
+                autoFocus={mode === "signup"}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Mohan"
+                placeholder="Your display name"
                 required
               />
             </div>
@@ -179,7 +171,7 @@ export function AuthModal({
               autoFocus={isApiLive && mode === "login"}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="mohan@example.com"
+              placeholder="you@example.com"
               required
             />
           </div>
@@ -219,12 +211,12 @@ export function AuthModal({
               variant="primary"
               size="lg"
               className="flex-1"
-              disabled={submitting}
+              disabled={submitting || !isApiLive}
             >
               {submitting
                 ? "Please wait…"
                 : !isApiLive
-                  ? "Continue as Fan"
+                  ? "Unavailable offline"
                   : mode === "signup"
                     ? "Create account"
                     : "Sign in"}

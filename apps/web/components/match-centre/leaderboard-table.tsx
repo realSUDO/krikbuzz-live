@@ -49,7 +49,14 @@ export function LeaderboardTable({
         />
       )}
 
-      {viewState === "ready" && (
+      {viewState === "ready" && sliced.length === 0 && (
+        <SectionEmpty
+          title="No standings yet"
+          description="Be the first to predict an over — points settle automatically after each over."
+        />
+      )}
+
+      {viewState === "ready" && sliced.length > 0 && (
         <>
           <div className="kb-scroll overflow-x-auto rounded-xl bg-surface shadow-xs">
             <table className="w-full min-w-[280px] border-collapse text-left text-xs tabular-nums">

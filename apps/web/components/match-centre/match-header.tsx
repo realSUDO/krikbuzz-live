@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { Badge } from "@/components/ui/badge";
-import { IconRadio, IconUser } from "@/components/ui/icons";
+import { IconUser } from "@/components/ui/icons";
 import type { InningsSummary, MatchMeta } from "@/components/match-centre/types";
 import { cn } from "@/lib/utils";
 
@@ -44,14 +44,12 @@ export function MatchHeader({
         </div>
 
         <div className="hidden items-center gap-3 text-xs text-foreground-subtle sm:flex">
-          <span className="inline-flex items-center gap-1.5 tabular-nums">
-            <IconUser size={12} />
-            {match.activeViewers.toLocaleString("en-US")} watching
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
-            <IconRadio size={12} className="text-live" />
-            seq #{match.lastSeq}
-          </span>
+          {match.activeViewers > 0 && (
+            <span className="inline-flex items-center gap-1.5 tabular-nums">
+              <IconUser size={12} />
+              {match.activeViewers.toLocaleString("en-US")} watching
+            </span>
+          )}
         </div>
       </div>
 
@@ -61,11 +59,15 @@ export function MatchHeader({
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-[28px] sm:leading-tight">
             {match.title}
           </h1>
-          <p className="mt-1 text-xs text-foreground-muted sm:text-[13px]">
-            {match.venue}
-            <span className="mx-1.5 text-border-strong">·</span>
-            {match.toss}
-          </p>
+          {(match.venue || match.toss) && (
+            <p className="mt-1 text-xs text-foreground-muted sm:text-[13px]">
+              {match.venue}
+              {match.venue && match.toss && (
+                <span className="mx-1.5 text-border-strong">·</span>
+              )}
+              {match.toss}
+            </p>
+          )}
         </div>
 
         {/* Innings pill switcher */}

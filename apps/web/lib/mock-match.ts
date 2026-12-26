@@ -903,6 +903,7 @@ export const MOCK_DATASET: MockDataset = {
     currentInnings: 2,
     toss: "AUS won the toss and elected to bat first",
     target: 187,
+    resultSummary: null,
     teamA: { code: "AUS", name: "Australia", shortName: "AUS" },
     teamB: { code: "IND", name: "India", shortName: "IND" },
     activeViewers: 1248,

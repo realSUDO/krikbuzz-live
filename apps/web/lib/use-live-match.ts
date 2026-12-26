@@ -21,7 +21,7 @@ import {
 } from "@/lib/offline-match-cache";
 
 export type LiveMatchHookResult = {
-  source: "mock" | "api";
+  source: "loading" | "api" | "cache" | "error";
   detail: MatchDetailResponse | null;
   liveBalls: BallDetail[];
   liveChatMessages: ChatMessage[];
@@ -29,6 +29,7 @@ export type LiveMatchHookResult = {
   connectionState: ConnectionState;
   lastSeq: number;
   lastSyncedAt: string | null;
+  loadError: string | null;
   reconnect: () => void;
   latestAnnouncement: string;
 };
@@ -52,7 +53,7 @@ export function useLiveMatch(
   enabled = true,
   authToken?: string | null
 ): LiveMatchHookResult {
-  const [source, setSource] = useState<"mock" | "api">("mock");
+  const [source, setSource] = useState<"loading" | "api" | "cache" | "error">("loading");
   const [detail, setDetail] = useState<MatchDetailResponse | null>(null);
   const [liveBalls, setLiveBalls] = useState<BallDetail[]>([]);
   const [liveChatMessages, setLiveChatMessages] = useState<ChatMessage[]>([]);
@@ -60,6 +61,7 @@ export function useLiveMatch(
   const [connectionState, setConnectionState] = useState<ConnectionState>("live");
   const [lastSeq, setLastSeq] = useState<number>(0);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [latestAnnouncement, setLatestAnnouncement] = useState("");
   const [reconnectToken, setReconnectToken] = useState(0);
 
@@ -126,7 +128,8 @@ export function useLiveMatch(
       setLiveBalls(cached.balls);
       setLastSeq(cached.lastSeq);
       setLastSyncedAt(cached.savedAt);
-      setSource("api");
+      setLoadError(null);
+      setSource("cache");
       setConnectionState(targetState);
       return true;
     };
@@ -138,6 +141,7 @@ export function useLiveMatch(
         const wasReset = snap.match.lastSeq < lastSeqRef.current;
         detailRef.current = snap;
         setDetail(snap);
+        setLoadError(null);
         setSource("api");
 
         const mergedBalls = wasReset
@@ -366,7 +370,8 @@ export function useLiveMatch(
     if (isInitiallyOffline) {
       if (!hydrateFromCache("offline")) {
         setConnectionState("offline");
-        setSource("mock");
+        setLoadError("You are offline and no match snapshot is cached on this device yet.");
+        setSource("error");
       }
     } else {
       void refreshSnapshot().then((snap) => {
@@ -375,14 +380,14 @@ export function useLiveMatch(
           connectSocket(lastSeqRef.current);
           return;
         }
-        // If API is unreachable, prefer real cached snapshot over silent mock fallback.
-        const hydrated = hydrateFromCache(
-          typeof navigator !== "undefined" && navigator.onLine === false
-            ? "offline"
-            : "reconnecting"
-        );
+        // If API is unreachable, prefer real cached snapshot; never fall back to fake mock data.
+        const offlineNow =
+          typeof navigator !== "undefined" && navigator.onLine === false;
+        const hydrated = hydrateFromCache(offlineNow ? "offline" : "reconnecting");
         if (!hydrated) {
-          setSource("mock");
+          setConnectionState(offlineNow ? "offline" : "stale");
+          setLoadError("Unable to reach the live match server right now.");
+          setSource("error");
         }
       });
     }
@@ -416,6 +421,7 @@ export function useLiveMatch(
     connectionState,
     lastSeq,
     lastSyncedAt,
+    loadError,
     reconnect,
     latestAnnouncement,
   };

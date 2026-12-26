@@ -1,6 +1,6 @@
 # Stage 6.5 — Product Polish, Realism & UX Hardening Specification
 
-**Status:** Draft — Ready for Session 1 Review (v0.1)  
+**Status:** Session 1 Complete — Ready for Session 2 Implementation (v1.0)  
 **Date:** 2026-12-26  
 **Phase:** Stage 6.5 (inserted **before** Stage 7 — Evaluation Hardening)  
 **Branch:** `feat/stage-6.5-polish-and-realism`  
@@ -130,9 +130,101 @@ Stop looking like a generic card-inside-card dashboard — design like a **real 
 
 ---
 
-## 5. Open Decisions for Session 1
+## 5. Locked Decisions (Session 1 Sign-off)
 
-1. **`UQ-65-01` — Visual Direction:** Switch back to **`brief.md` §9 Broadcast Meets Editorial** (dark green-black, warm white, restrained lime, red wickets) **OR** go **Crisp Editorial Light** (white/slate, zero rainbow pastel cards, Athletic/ESPNcricinfo feel)? *(Recommendation: **Broadcast Meets Editorial** dark — matches `brief.md` §9 & `P11`, looks genuinely iconic for live cricket at night/mobile, and immediately eliminates the generic pastel-dashboard vibe!)*
-2. **`UQ-65-02` — Match Discovery Count:** Keep **1 honest real match (`demo`)** in the DB (recommended — hides clutter until real matches exist), or seed a second real `completed`/`scheduled` match for discovery realism?
-3. **`UQ-65-03` — Real Metadata Fields:** Add nullable `series`, `venue`, `toss_summary` columns to `matches` table (tiny migration `0005`), and compute `currentPartnership` + `lastWicket` + `fallOfWickets` purely from `deliveries`?
-4. **`UQ-65-04` — Bug Ledger Additions:** Capture every extra annoyance discovered during Session 1's live user walkthrough before writing a single line of fix code!
+All 4 open decisions are now **locked**:
+
+1. **`UQ-65-01` — Visual Direction (LOCKED — Dual Theme: Soft Pastel Light + Responsive Dark Mode):**
+   - **Light Mode (Daylight Editorial + Whisper-Soft Pastels):** Clean off-white/cool-slate canvas (`#F7F8FA` / `#FFFFFF`) with calm hairline dividers and **muted, low-saturation pastel accents** used sparingly for semantic badges, chips, and soft surface highlights — **never** loud rainbow card-in-card wrapper boxes.
+   - **Dark Mode (User-Toggleable + `prefers-color-scheme`, honoring `brief.md` §9 & `P11`):**
+     - **Phone (`< lg`) — True OLED Green-Black:** Deep near-black canvas (`#050706`), subtle elevated surface (`#0E1311`), hairline rules (`#1E2723`), warm off-white text (`#F2F5F2`), restrained lime accent (`#A3E635` / `#84CC16`), red strictly for wickets (`#F87171`).
+     - **Desktop (`>= lg`) — Softer Charcoal-Forest:** Less-harsh elevated dark canvas (`#101513`), panel surfaces (`#171E1B`), hairline rules (`#28332E`), warm off-white text (`#EDF2EE`) for long multi-hour match sessions without eye strain.
+   - **Theme Toggle:** Sun/Moon/Auto toggle in header, persisted in `localStorage` with a tiny inline init script to avoid theme flash on reload; PWA `manifest.ts` and `<meta name="theme-color">` aligned cleanly (`prefers-color-scheme` light/dark).
+   - **Alignment note:** Dark mode preserves `brief.md` §9 (`Broadcast Meets Editorial`) verbatim while light mode adds an authentic daylight Cricbuzz/ESPNcricinfo option with subtle, eye-safe pastel accents.
+2. **`UQ-65-02` — Match Discovery Count (LOCKED — Single Honest Match):** Keep **1 honest real match (`demo`)** in PostgreSQL (no fake `SA vs ENG` / `MI vs RCB` cards) and make **Live Match** the default landing view on **both mobile and desktop**. Discovery/Feed tab only renders real rows from `GET /api/matches`.
+3. **`UQ-65-03` — Real Metadata & Migration `0005` (LOCKED):** Add nullable `series`, `venue`, and `toss_summary` columns to PostgreSQL `matches` table via migration `0005` (seeded with honest values for `demo`), and derive `currentPartnership`, `lastWicket`, and `fallOfWickets` purely from persisted `deliveries` in `match-repository.ts`.
+4. **`UQ-65-04` — Prioritized Bug Ledger (LOCKED):** Execute against the full **P0-01..P0-07, P1-01..P1-10, P2-01..P2-07** ledger below (`P2-01` & `P2-05` updated for the locked dual-theme system).
+
+---
+
+## 6. Session 1 — First-Time User Bug Ledger (P0 / P1 / P2)
+
+> Audited directly from the codebase strictly through the eyes of a **first-time cricket fan** landing on Krikbuzz Live (mobile 390px + desktop 1440px, anonymous + signed-in). Zero app code modified in Session 1.
+
+### P0 — Broken, Fake, or Trust-Destroying (Fix First)
+
+| ID | Area | First-Time User Experience | Exact Location |
+| :---: | :--- | :--- | :--- |
+| **P0-01** | **Fake `LIVE` matches & ticker** | Landing screen displays 5 fabricated matches (`SA vs ENG` `LIVE`, `MI vs RCB`, `AUS vs IND` Test `356 & 197/6`, `PAK vs NZ`, `IND vs SL`). Clicking them does nothing; hovering says *"Preview match — full mock feed available on demo match"*. | `apps/web/lib/mock-match.ts:1036`, `apps/web/components/match-centre/match-feed.tsx` |
+| **P0-02** | **Flash of fake match on initial load** | `useLiveMatch` initializes `source = "mock"` while `fetchMatchDetail()` is in flight. First-time visitors see a fake `IND vs AUS 138/4` chase & fake chat for ~300–800ms before it snaps to the real match state (e.g., `0/0`). | `apps/web/lib/use-live-match.ts:52`, `apps/web/components/match-centre/match-centre.tsx:100` |
+| **P0-03** | **Mock metadata leaks onto real match** | `mapMatchDetailToMeta()` injects fake `series`, `venue`, `toss`, `currentPartnership`, and `lastWicket` from `MOCK_DATASET.match`. `match-feed.tsx` even hardcodes `"Kohli · Pandya"` and `"S. Yadav 8 (6) / 112/4 · 12.2 ov"`. | `apps/web/lib/live-match-client.ts:231`, `match-centre.tsx:219`, `match-feed.tsx:368,394` |
+| **P0-04** | **Mock prediction window & fake `+10 pts`** | Whenever `openPredictionWindow` is `null` (Over 20, innings break, completed match), UI silently falls back to `MOCK_DATASET.predictionWindow` (fake Over 14 Open!). When a user has no settled predictions, it shows a fake settled result (`+10 pts`). `MatchFeed` also always receives mock `predictionWindow`. | `match-centre.tsx:157–185,535,686` |
+| **P0-05** | **Dev Preview menu exposed in production** | Header sliders icon opens `"Dev Preview"` (`Offline`, `Error`, `Empty`, `Locked`, `Settled`, `Next ball`, `Reset`) on the live site — makes the app look unfinished and lets fans accidentally break their view. | `apps/web/components/match-centre/app-shell.tsx:153–249` |
+| **P0-06** | **Mock email & name pre-filled in Auth modal** | Opening Sign in / Sign up pre-populates the inputs with `MOCK_DATASET.demoUser.name` and `email` — confusing and looks broken to a real visitor. | `apps/web/components/match-centre/auth-modal.tsx:24–25`, `match-centre.tsx:846` |
+| **P0-07** | **Match result never shown on public scoreboard** | `match.resultSummary` is displayed on `/admin` but **never** rendered in `scoreboard.tsx` or `app-shell.tsx`. A finished match freezes with no result banner (*"IND won by 6 wickets"*). | `apps/web/components/match-centre/scoreboard.tsx`, `app-shell.tsx:321` |
+
+### P1 — Confusing, Unrealistic, or Missing Cricket UX
+
+| ID | Area | First-Time User Experience | Exact Location |
+| :---: | :--- | :--- | :--- |
+| **P1-01** | **Unrealistic flat-RNG simulator** | One static probability table across all 20 overs — no Powerplay/Middle/Death curve, no RRR chase pressure, no batter role/tailender skill or set-batter curve, robotic fixed 5-bowler cycle (`rotation[over % len]`) without explicit 4-over max quota enforcement, no free-hit after `no_ball`. | `apps/api/src/domain/cricket.ts:190–205,730–788` |
+| **P1-02** | **Confusing Predictions UX** | No current-over context or balls-to-lock countdown, cryptically says `"10 exact · 3 adj"`, resets/loses user's bucket choice across sign-in, doesn't show user's rank/points, and shows fake/empty states poorly during `innings_break` / `completed` / `scheduled`. | `apps/web/components/match-centre/prediction-panel.tsx`, `match-repository.ts:430` |
+| **P1-03** | **Mobile landing buries the live match** | First-time mobile users land on `MatchFeed` (list of cards + fake matches) instead of the live scoreboard. They have to tap once just to reach the actual match centre. | `match-centre.tsx:70,678–706` |
+| **P1-04** | **Empty `FanChat` & `Leaderboard` render blank boxes** | When `viewState === "ready"` and `messages.length === 0` or `entries.length === 0`, fans see an empty white well / bare table header with no friendly CTA (*"Be the first to predict an over!"*). Same for empty `PlayerStats` before ball 1. | `fan-chat.tsx:136–177`, `leaderboard-table.tsx:52–128`, `player-stats.tsx:96–155` |
+| **P1-05** | **Duplicate Commentary widget** | `BallTimeline` already renders every ball's AI commentary inline, while a separate `AI Commentary Desk` card repeats the exact same lines right next to it — clutter & wasted scroll. | `ball-timeline.tsx:177`, `commentary-feed.tsx:45`, `match-centre.tsx:578,668` |
+| **P1-06** | **No Fall of Wickets (FoW) & weak over headers** | Scorecard lacks Fall of Wickets. Timeline over headers show the bowler + current cumulative score rather than an authentic **End of Over** summary strip (runs conceded, wickets, team score). | `player-stats.tsx`, `ball-timeline.tsx:117–125` |
+| **P1-07** | **Mobile pinned score strip wrong outside live chase** | `MobileScoreStrip` checks `innings.innings === 2` without checking `match.status === "live"` — so a finished match or chase with `target === 0` displays `"Need 0 off 0b"`! | `app-shell.tsx:314–340` |
+| **P1-08** | **Ask the Match dead-ends anonymous users** | Quick-prompt chips are completely disabled when signed out (no tap-to-sign-in feedback), and the UI leaks dev copy (`"Strictly bounded stats · Refuses speculation"`, `"seq #42"`). | `ask-match-panel.tsx:188–320` |
+| **P1-09** | **No mock-free offline/API-down state on first visit** | If API is unreachable on a brand-new device with no cache, `useLiveMatch` sets `source = "mock"` and displays fake live data labeled `Live` instead of an honest `"Can't reach live feed"` error state. | `use-live-match.ts:368–395`, `match-centre.tsx:100` |
+| **P1-10** | **`scheduled` / `innings_break` / `completed` prediction edge case** | `openPredictionWindow` computes `nextOver = Math.floor(legalBalls / 6) + 2` — skips Over 1 before the match starts, and returns `null` during innings break without distinguishing `"Next innings opens soon"` vs `"Match finished"`. | `apps/api/src/services/match-repository.ts:427–441` |
+
+### P2 — Polish, Jargon Removal & Authentic Product Feel
+
+| ID | Area | Issue | Exact Location |
+| :---: | :--- | :--- | :--- |
+| **P2-01** | **Over-saturated card-in-card UI & missing dark mode** | Full-bleed sky/peach/periwinkle/mint/butter/rose nested boxes feel harsh and dashboardy. **Locked fix (`UQ-65-01`):** calm hairline hierarchy with whisper-soft muted pastel accents in **Light Mode**, plus **OLED green-black dark mode on mobile (`< lg`)** and **softer charcoal-forest dark mode on desktop (`>= lg`)** with a user toggle. | `apps/web/app/globals.css`, `apps/web/components/ui/card.tsx`, `match-centre.tsx:605` |
+| **P2-02** | **Developer jargon leaks into fan UI** | `seq #42` in MatchHeader, BallTimeline, RecentOvers tooltips, AskMatchPanel; `UTC` hardcoded timestamps in ConnectionBanner; footer reads `"Krikbuzz Live · Stage 5 AI Integration"`. | `match-header.tsx:48`, `ball-timeline.tsx:171`, `connection-status.tsx:22`, `match-centre.tsx:846` |
+| **P2-03** | **Hardcoded chase copy in chat** | `FanChat` placeholder always says `"Say something about the chase…"` even during 1st innings or pre-match. | `fan-chat.tsx:231` |
+| **P2-04** | **`Preview 422` button left in FanChat** | Exposed whenever `!isApiLive` (including slow initial API load). | `fan-chat.tsx:251–263` |
+| **P2-05** | **PWA manifest & theme color mismatch** | Update `theme_color`, `background_color`, and `layout.tsx` viewport `themeColor` media rules (`prefers-color-scheme: light` / `dark`) to match the locked Soft Pastel Light + OLED Dark palette. | `apps/web/app/manifest.ts`, `apps/web/app/layout.tsx` |
+| **P2-06** | **Desktop `Leaderboard` tab keeps full MatchHero above it** | Switching to `Leaderboard` still stacks Ticker Strip + Match Header + Full Scoreboard above the rankings table, pushing the leaderboard below the fold. | `match-centre.tsx:433,551` |
+| **P2-07** | **Admin status badge / `scheduled` clarity** | First-time visitors landing on a `scheduled` (0/0) match see `"Live"` badge in top nav (because WS is connected!) while the match hasn't started yet — conflates *connection* status with *match* status. | `connection-status.tsx`, `scoreboard.tsx:55`, `app-shell.tsx:148` |
+
+---
+
+## 7. Real Cricket UI Inspiration Synthesis (Session 1 Research)
+
+What makes the best live sports apps feel **real, calm, sharp, and non-dashboardy**:
+
+| Reference | Key Patterns to Steal | What to Avoid |
+| :--- | :--- | :--- |
+| **ESPNcricinfo** | Dominant match score hero with clean status line; horizontal tab rail; bold **End-of-Over summary cards** inside ball-by-ball commentary; clear **Fall of Wickets** line; compact recent-overs scroller; clear batter/bowler tabular columns with striker dot. | Heavy multi-ad density and cluttered 3-column chrome around the match. |
+| **SofaScore** | Layered dark charcoal/deep-slate elevation (never pure `#000000`); crisp hairline dividers instead of thick boxes; high-density micro-typography with **tabular numerals**; restrained semantic color (**only** red for wickets, accent for live/boundaries, muted grey for dots). | Over-packed odds/betting widgets and tiny low-contrast labels. |
+| **Cricbuzz** | Instant sunlight/thumb readability; sticky compact mobile score bar that never loses match context; scannable reverse-chronological ball feed with unmistakable color-coded chips (`4`, `6`, `W`); low-friction tab switching. | Wall-of-text commentary without over dividers, cramped fat-finger table rows, dated visual styling. |
+| **The Athletic** | **Restraint & editorial calm:** monochromatic canvas where whitespace + typography + single-axis hairlines do the heavy lifting; color reserved strictly for live pulse, key events, and team badges; warm off-white text on dark surfaces to reduce night-match eye strain. | Slow magazine pacing where live ball density disappears. |
+
+**Direct Translation to Krikbuzz Live:**
+- Use **two cohesive, eye-safe themes** (`UQ-65-01`):
+  - **Light Mode:** Clean off-white editorial surfaces with **whisper-soft, low-saturation pastel tints** used strictly as accents (status pills, ball chips, subtle live row tint) — **never** loud nested rainbow wrappers.
+  - **Dark Mode:** **OLED green-black on mobile (`< lg`)** for crisp night-match readability and battery efficiency, and **softer charcoal-forest on desktop (`>= lg`)** so large displays stay calm and comfortable.
+- Separate **Connection Status** (subtle dot/banner only when degraded) from **Match Status** (`LIVE` / `INNINGS BREAK` / `FINAL` / `PRE-MATCH`).
+- Make **Live Match** the default landing view on **both mobile and desktop** — no fake multi-match feed blocking the real match.
+- Keep **strict semantic color discipline**: neutral dots, restrained accents for boundaries/live, red reserved exclusively for wickets & destructive errors.
+- Replace duplicate commentary card with **one crisp over-grouped Ball-by-Ball feed** featuring bold **End-of-Over summary banners**.
+
+### Locked Color Token Blueprint (For Session 5)
+
+| Token Role | Light Mode (Soft Pastel Editorial) | Dark Mobile (`< lg`, OLED) | Dark Desktop (`>= lg`, Softer) |
+| :--- | :--- | :--- | :--- |
+| Canvas (`--background`) | `#F6F7FA` | `#050706` | `#101513` |
+| Panel (`--surface`) | `#FFFFFF` | `#0E1311` | `#171E1B` |
+| Elevated (`--surface-elevated`) | `#EFF2F7` | `#141B18` | `#1E2723` |
+| Hairline (`--border`) | `#E3E7F0` | `#1F2924` | `#28332E` |
+| Primary Text (`--foreground`) | `#111827` | `#F2F5F2` | `#EDF2EE` |
+| Muted Text (`--foreground-muted`) | `#4B5A6B` | `#9CAFA5` | `#A2B3AA` |
+| Primary Accent (`--accent`) | `#0F4C81` (deep slate-blue) | `#A3E635` (restrained lime) | `#A3E635` (restrained lime) |
+| Wicket (`--wicket`) | `#B91C1C` / soft `#FDECEC` | `#F87171` / soft `#2A1214` | `#F87171` / soft `#30181A` |
+| Four (`--boundary`) | `#3751A0` / soft `#EEF0FB` | `#93C5FD` / soft `#111D2D` | `#93C5FD` / soft `#172436` |
+| Six (`--six`) | `#92620A` / soft `#FDF6E3` | `#FCD34D` / soft `#261F0D` | `#FCD34D` / soft `#2D2512` |
+| Live (`--live`) | `#166534` / soft `#E8F5ED` | `#86EFAC` / soft `#0E2318` | `#86EFAC` / soft `#142B1E` |
+| Peach / Predict (`--secondary`) | `#8C4B36` / soft `#FAF0EB` | `#FDBA74` / soft `#271A11` | `#FDBA74` / soft `#2E2016` |

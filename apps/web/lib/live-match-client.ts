@@ -9,6 +9,8 @@ import type {
   InningsSnapshot,
   LeaderboardEntry,
   MatchDetailResponse,
+  MatchListResponse,
+  MatchSummary,
   PredictionInput,
   PredictionRecord,
   PredictionsMeResponse,
@@ -19,8 +21,8 @@ import type {
 import type {
   BallDetail,
   InningsSummary,
+  MatchCardSummary,
   MatchMeta,
-  RecentOverSummary,
 } from "@/components/match-centre/types";
 
 export type UrlResolutionEnv = {
@@ -89,6 +91,23 @@ export function buildMatchWsUrl(matchId: string, since: number): string {
     since: String(Math.max(0, Math.floor(since))),
   });
   return `${getWsBaseUrl()}?${params.toString()}`;
+}
+
+export async function fetchMatchList(
+  signal?: AbortSignal
+): Promise<MatchListResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/matches`, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    signal,
+  });
+
+  if (!res.ok) {
+    throw new Error(`Match list fetch failed with HTTP ${res.status}`);
+  }
+
+  return (await res.json()) as MatchListResponse;
 }
 
 export async function fetchMatchDetail(
@@ -207,42 +226,30 @@ export function mapInningsSnapshotToSummary(
       dots: b.dots,
       isCurrent: b.isCurrent,
     })),
+    currentPartnership: inn.currentPartnership ?? null,
+    lastWicket: inn.lastWicket ?? null,
+    fallOfWickets: inn.fallOfWickets ?? [],
   };
 }
 
-export function mapOverSnapshotsToRecent(
-  detail: MatchDetailResponse
-): RecentOverSummary[] {
-  const current = detail.currentInnings;
-  if (!current) return [];
-  return current.recentOvers.map((o, idx, arr) => ({
-    innings: o.innings,
-    over: o.over,
-    bowler: o.bowlerName,
-    totalRuns: o.totalRuns,
-    wickets: o.wickets,
-    isCurrent: !o.isComplete && idx === arr.length - 1,
-    balls: o.balls,
-  }));
-}
-
-export function mapMatchDetailToMeta(
-  detail: MatchDetailResponse,
-  fallbackMeta: MatchMeta
-): MatchMeta {
+export function mapMatchDetailToMeta(detail: MatchDetailResponse): MatchMeta {
   const m = detail.match;
+  const current = detail.currentInnings;
   const lastBall = detail.recentBalls[detail.recentBalls.length - 1];
+  const lastWkt = current?.lastWicket;
+
   return {
     id: m.id,
-    series: fallbackMeta.series,
+    series: m.series ?? `${m.format} Match`,
     title: m.title,
-    venue: fallbackMeta.venue,
-    format: "T20",
+    venue: m.venue ?? "",
+    format: m.format,
     maxOvers: m.maxOvers,
     status: m.status,
     currentInnings: m.currentInnings,
-    toss: fallbackMeta.toss,
+    toss: m.tossSummary ?? "",
     target: m.target ?? 0,
+    resultSummary: m.resultSummary,
     teamA: {
       code: m.teamA.code,
       name: m.teamA.name,
@@ -256,9 +263,69 @@ export function mapMatchDetailToMeta(
     activeViewers: m.activeViewers,
     lastSyncedAt: lastBall?.createdAt ?? m.updatedAt,
     lastSeq: m.lastSeq,
-    currentPartnership: fallbackMeta.currentPartnership,
-    lastWicket: fallbackMeta.lastWicket,
+    currentPartnership: current?.currentPartnership ?? null,
+    lastWicket: lastWkt
+      ? `${lastWkt.batterName} ${lastWkt.score}/${lastWkt.wicketNumber} (${lastWkt.overs} ov)`
+      : null,
   };
+}
+
+export function mapMatchesToFeedCards(
+  matches: MatchSummary[]
+): MatchCardSummary[] {
+  return matches.map((m) => {
+    const scoreText = m.score
+      ? `${m.score.runs}/${m.score.wickets} (${m.score.overs})`
+      : undefined;
+    const feedStatus =
+      m.status === "live" || m.status === "innings_break"
+        ? "live"
+        : m.status === "completed"
+          ? "result"
+          : "upcoming";
+    const statusLine =
+      m.status === "completed"
+        ? m.resultSummary ?? "Match completed"
+        : m.status === "innings_break"
+          ? m.target
+            ? `Innings break · Target ${m.target}`
+            : "Innings break"
+          : m.status === "scheduled"
+            ? "Waiting for first delivery"
+            : m.currentInnings === 2 && m.target && m.score
+              ? `Target ${m.target} · Need ${Math.max(0, m.target - m.score.runs)}`
+              : "Innings 1 in progress";
+
+    return {
+      id: m.id,
+      format:
+        m.format.toLowerCase() === "odi"
+          ? "odi"
+          : m.format.toLowerCase() === "test"
+            ? "test"
+            : "t20",
+      status: feedStatus,
+      series: m.series ?? `${m.format} Match`,
+      venue: m.venue ?? "",
+      pastel: m.status === "live" ? "bg-pastel-sky" : "bg-surface-elevated",
+      isInteractive: true,
+      team1: {
+        code: m.teamA.code,
+        name: m.teamA.name,
+        avatarPastel: "bg-pastel-sky",
+      },
+      team2: {
+        code: m.teamB.code,
+        name: m.teamB.name,
+        avatarPastel: "bg-pastel-butter",
+      },
+      team1Score: m.currentInnings === 1 ? scoreText : undefined,
+      team2Score: m.currentInnings === 2 ? scoreText : undefined,
+      team2Batting: m.currentInnings === 2,
+      statusLine,
+      crr: m.score ? `CRR ${m.score.runRate.toFixed(2)}` : undefined,
+    };
+  });
 }
 
 // ── Stage 4: Auth, Predictions, Leaderboard, Chat & Admin clients ──────

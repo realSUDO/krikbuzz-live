@@ -99,6 +99,26 @@ export interface InningsSummary {
   };
   batters: BatterRow[];
   bowlers: BowlerRow[];
+  currentPartnership?: {
+    runs: number;
+    balls: number;
+    batter1Name: string;
+    batter2Name: string;
+  } | null;
+  lastWicket?: {
+    wicketNumber: number;
+    score: number;
+    overs: string;
+    batterName: string;
+    dismissal: string;
+  } | null;
+  fallOfWickets?: Array<{
+    wicketNumber: number;
+    score: number;
+    overs: string;
+    batterName: string;
+    dismissal: string;
+  }>;
 }
 
 export interface MatchMeta {
@@ -106,12 +126,13 @@ export interface MatchMeta {
   series: string;
   title: string;
   venue: string;
-  format: "T20";
+  format: string;
   maxOvers: number;
   status: MatchStatus;
   currentInnings: number;
   toss: string;
   target: number;
+  resultSummary: string | null;
   teamA: TeamInfo;
   teamB: TeamInfo;
   activeViewers: number;
@@ -120,8 +141,10 @@ export interface MatchMeta {
   currentPartnership: {
     runs: number;
     balls: number;
-  };
-  lastWicket: string;
+    batter1Name?: string;
+    batter2Name?: string;
+  } | null;
+  lastWicket: string | null;
 }
 
 export interface BallDetail extends BallEvent {
@@ -150,7 +173,7 @@ export interface PredictionWindow {
     actualBucket: PredictionBucket;
     pointsAwarded: 0 | 3 | 10;
     outcome: "exact" | "adjacent" | "miss";
-  };
+  } | null;
 }
 
 export interface MockDataset {

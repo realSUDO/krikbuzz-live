@@ -138,52 +138,59 @@ export function FanChat({
       {viewState === "ready" && (
         <>
           {/* Pure white chat stream box */}
-          <div
-            role="log"
-            aria-label="Fan chat messages"
-            aria-live="polite"
-            className={cn(
-              "kb-scroll space-y-2.5 overflow-y-auto rounded-xl bg-surface p-3 shadow-xs",
-              embedded ? "max-h-[300px]" : "max-h-[380px]"
-            )}
-          >
-            {messages.map((msg) => {
-              const isSelf = currentUser?.id === msg.userId;
-              return (
-                <div
-                  key={msg.id}
-                  className={cn(
-                    "flex items-start gap-2.5 rounded-xl p-2.5",
-                    isSelf ? "bg-pastel-sky/75" : "bg-surface-sunken"
-                  )}
-                >
-                  <Avatar
-                    name={msg.displayName}
-                    highlight={isSelf}
-                    className="mt-0.5 h-6 w-6 text-[9px]"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span
-                        className={cn(
-                          "truncate text-xs font-bold",
-                          isSelf ? "text-lime" : "text-foreground"
-                        )}
-                      >
-                        {msg.displayName}
-                      </span>
-                      <span className="shrink-0 font-mono text-[10px] text-foreground-subtle tabular-nums">
-                        {formatClockTime(msg.createdAt)}
-                      </span>
+          {messages.length === 0 ? (
+            <SectionEmpty
+              title="No messages yet"
+              description="Start the conversation. Every message passes quick safety moderation before it appears."
+            />
+          ) : (
+            <div
+              role="log"
+              aria-label="Fan chat messages"
+              aria-live="polite"
+              className={cn(
+                "kb-scroll space-y-2.5 overflow-y-auto rounded-xl bg-surface p-3 shadow-xs",
+                embedded ? "max-h-[300px]" : "max-h-[380px]"
+              )}
+            >
+              {messages.map((msg) => {
+                const isSelf = currentUser?.id === msg.userId;
+                return (
+                  <div
+                    key={msg.id}
+                    className={cn(
+                      "flex items-start gap-2.5 rounded-xl p-2.5",
+                      isSelf ? "bg-pastel-sky/75" : "bg-surface-sunken"
+                    )}
+                  >
+                    <Avatar
+                      name={msg.displayName}
+                      highlight={isSelf}
+                      className="mt-0.5 h-6 w-6 text-[9px]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span
+                          className={cn(
+                            "truncate text-xs font-bold",
+                            isSelf ? "text-lime" : "text-foreground"
+                          )}
+                        >
+                          {msg.displayName}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-foreground-subtle tabular-nums">
+                          {formatClockTime(msg.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 break-words text-[13px] leading-snug text-foreground">
+                        {msg.text}
+                      </p>
                     </div>
-                    <p className="mt-0.5 break-words text-[13px] leading-snug text-foreground">
-                      {msg.text}
-                    </p>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
           {(feedback || externalError) && (
             <div
@@ -232,7 +239,7 @@ export function FanChat({
                     setDraft(e.target.value);
                     if (feedback) setFeedback(null);
                   }}
-                  placeholder="Say something about the chase…"
+                  placeholder="Share your take on the match…"
                   maxLength={MAX_LENGTH}
                   aria-label="Fan chat message"
                   disabled={isSending}
@@ -252,26 +259,9 @@ export function FanChat({
 
               <div className="flex items-center justify-between px-2 text-[10px] font-medium text-foreground-muted tabular-nums">
                 <span>Moderated · 5 msgs / 10s</span>
-                <div className="flex items-center gap-2">
-                  {!isApiLive && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFeedback({
-                          kind: "moderation",
-                          message:
-                            "Blocked by AI moderation preview (HTTP 422). Message was not saved or broadcast.",
-                        })
-                      }
-                      className="rounded-full bg-surface px-2 py-0.5 font-semibold text-foreground-muted shadow-xs hover:text-wicket"
-                    >
-                      Preview 422
-                    </button>
-                  )}
-                  <span>
-                    {draft.length}/{MAX_LENGTH}
-                  </span>
-                </div>
+                <span>
+                  {draft.length}/{MAX_LENGTH}
+                </span>
               </div>
             </form>
           )}

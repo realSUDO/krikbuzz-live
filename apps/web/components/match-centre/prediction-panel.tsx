@@ -37,28 +37,35 @@ export function PredictionPanel({
   currentUser,
   onRequestSignIn,
   connectionState,
+  matchStatus,
   viewState = "ready",
   onRetry,
   overrideStatus,
   compact = false,
 }: {
-  windowInfo: PredictionWindow;
+  windowInfo: PredictionWindow | null;
   submittedBucket: PredictionBucket | null;
   onSubmit: (bucket: PredictionBucket) => void;
   currentUser: PublicUser | null;
   onRequestSignIn: () => void;
   connectionState: ConnectionState;
+  matchStatus?: "scheduled" | "live" | "innings_break" | "completed";
   viewState?: ViewState;
   onRetry?: () => void;
   overrideStatus?: PredictionStatus | null;
   compact?: boolean;
 }) {
   const [selected, setSelected] = useState<PredictionBucket>("6-10");
-  const effectiveStatus: PredictionStatus =
-    overrideStatus ?? (submittedBucket ? "submitted" : windowInfo.status);
+  const effectiveStatus: PredictionStatus | null = windowInfo
+    ? overrideStatus ?? (submittedBucket ? "submitted" : windowInfo.status)
+    : null;
 
   const isOffline = connectionState === "offline";
-  const isInteractive = !isOffline && effectiveStatus === "open" && Boolean(currentUser);
+  const isInteractive =
+    !isOffline &&
+    windowInfo !== null &&
+    effectiveStatus === "open" &&
+    Boolean(currentUser);
 
   return (
     <Card tone="peach">
@@ -67,9 +74,16 @@ export function PredictionPanel({
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface text-secondary shadow-xs">
             <IconTarget size={14} />
           </span>
-          <CardTitle>Predict Over {windowInfo.over}</CardTitle>
+          <CardTitle>
+            {windowInfo ? `Predict Over ${windowInfo.over}` : "Over Predictions"}
+          </CardTitle>
         </div>
 
+        {!windowInfo && (
+          <Badge variant="neutral" className="bg-surface uppercase tracking-wider text-[10px]">
+            Closed
+          </Badge>
+        )}
         {effectiveStatus === "open" && (
           <Badge variant="lime" className="bg-surface uppercase tracking-wider text-[10px]">
             Open
@@ -103,14 +117,24 @@ export function PredictionPanel({
         {viewState === "error" && (
           <SectionError title="Predictions unavailable" onRetry={onRetry} />
         )}
-        {viewState === "empty" && (
+        {(viewState === "empty" || (viewState === "ready" && !windowInfo)) && (
           <SectionEmpty
-            title="No upcoming over open"
-            description="Predictions open for upcoming overs before their first delivery is bowled."
+            title={
+              matchStatus === "completed"
+                ? "Match finished — predictions closed"
+                : matchStatus === "innings_break"
+                  ? "Innings break — next window opens soon"
+                  : "No upcoming over open"
+            }
+            description={
+              matchStatus === "completed"
+                ? "Final standings are live on the leaderboard."
+                : "Predictions open for the next over before its first delivery is bowled."
+            }
           />
         )}
 
-        {viewState === "ready" && (
+        {viewState === "ready" && windowInfo && effectiveStatus && (
           <>
             {/* White inner well matching MatchFeed score box */}
             <div className="space-y-3 rounded-xl bg-surface p-3.5 shadow-xs">
@@ -226,28 +250,30 @@ export function PredictionPanel({
               )}
             </div>
 
-            {/* White settlement pill */}
-            <div className="flex items-center justify-between gap-2 rounded-full bg-surface px-3.5 py-2 text-[11px] shadow-xs tabular-nums">
-              <span className="text-foreground-muted">
-                Over {windowInfo.previousSettlement.over}:{" "}
-                <strong className="font-mono text-foreground">
-                  {windowInfo.previousSettlement.actualRuns} runs
-                </strong>{" "}
-                ({windowInfo.previousSettlement.actualBucket})
-              </span>
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 font-mono text-[10px] font-bold",
-                  windowInfo.previousSettlement.pointsAwarded === 10
-                    ? "bg-pastel-mint text-live"
-                    : windowInfo.previousSettlement.pointsAwarded === 3
-                      ? "bg-pastel-periwinkle text-boundary"
-                      : "bg-surface-elevated text-foreground-muted"
-                )}
-              >
-                +{windowInfo.previousSettlement.pointsAwarded} pts
-              </span>
-            </div>
+            {/* White settlement pill — shown only for real settled user predictions */}
+            {windowInfo.previousSettlement && (
+              <div className="flex items-center justify-between gap-2 rounded-full bg-surface px-3.5 py-2 text-[11px] shadow-xs tabular-nums">
+                <span className="text-foreground-muted">
+                  Over {windowInfo.previousSettlement.over}:{" "}
+                  <strong className="font-mono text-foreground">
+                    {windowInfo.previousSettlement.actualRuns} runs
+                  </strong>{" "}
+                  ({windowInfo.previousSettlement.actualBucket})
+                </span>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 font-mono text-[10px] font-bold",
+                    windowInfo.previousSettlement.pointsAwarded === 10
+                      ? "bg-pastel-mint text-live"
+                      : windowInfo.previousSettlement.pointsAwarded === 3
+                        ? "bg-pastel-periwinkle text-boundary"
+                        : "bg-surface-elevated text-foreground-muted"
+                  )}
+                >
+                  +{windowInfo.previousSettlement.pointsAwarded} pts
+                </span>
+              </div>
+            )}
           </>
         )}
       </div>

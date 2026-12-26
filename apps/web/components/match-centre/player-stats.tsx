@@ -85,7 +85,14 @@ export function PlayerStats({
           />
         )}
 
-        {viewState === "ready" && view === "batting" && (
+        {viewState === "ready" && view === "batting" && visibleBatters.length === 0 && (
+          <SectionEmpty
+            title="No batting stats yet"
+            description="Batting figures appear once the first ball is bowled."
+          />
+        )}
+
+        {viewState === "ready" && view === "batting" && visibleBatters.length > 0 && (
           <>
             <div
               role="tabpanel"
@@ -173,10 +180,33 @@ export function PlayerStats({
                 Total {innings.score.runs}/{innings.score.wickets} ({innings.score.overs})
               </span>
             </div>
+
+            {innings.fallOfWickets && innings.fallOfWickets.length > 0 && (
+              <div className="rounded-xl bg-surface px-4 py-2.5 text-[11px] shadow-xs">
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                  Fall of Wickets
+                </p>
+                <p className="leading-relaxed text-foreground-muted tabular-nums">
+                  {innings.fallOfWickets
+                    .map(
+                      (w) =>
+                        `${w.wicketNumber}-${w.score} (${w.batterName}, ${w.overs} ov)`
+                    )
+                    .join("  ·  ")}
+                </p>
+              </div>
+            )}
           </>
         )}
 
-        {viewState === "ready" && view === "bowling" && (
+        {viewState === "ready" && view === "bowling" && visibleBowlers.length === 0 && (
+          <SectionEmpty
+            title="No bowling stats yet"
+            description="Bowling figures appear once the first ball is bowled."
+          />
+        )}
+
+        {viewState === "ready" && view === "bowling" && visibleBowlers.length > 0 && (
           <div
             role="tabpanel"
             id="stats-panel-bowling"

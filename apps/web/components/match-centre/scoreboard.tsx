@@ -30,13 +30,17 @@ export function Scoreboard({
   innings: InningsSummary;
   connectionState: ConnectionState;
 }) {
-  const isLiveChase      = innings.innings === 2 && match.status === "live";
+  const isLiveChase =
+    innings.innings === 2 && match.status === "live" && match.target > 0;
   const legalBallsBowled = parseLegalBalls(innings.score.overs);
   const maxLegalBalls    = match.maxOvers * 6;
   const ballsRemaining   = Math.max(0, maxLegalBalls - legalBallsBowled);
   const runsNeeded       = Math.max(0, match.target - innings.score.runs);
   const requiredRate     = ballsRemaining > 0 ? runsNeeded / (ballsRemaining / 6) : 0;
-  const chasePercent     = Math.min(100, Math.round((innings.score.runs / match.target) * 100));
+  const chasePercent     =
+    match.target > 0
+      ? Math.min(100, Math.round((innings.score.runs / match.target) * 100))
+      : 0;
 
   const striker    = innings.batters.find((b) => b.isStriker);
   const nonStriker = innings.batters.find((b) => b.isNonStriker);
@@ -56,7 +60,19 @@ export function Scoreboard({
               <span className="text-xs font-bold uppercase tracking-widest text-foreground-muted">
                 {innings.battingTeam.name}
               </span>
-              {innings.innings === match.currentInnings ? (
+              {match.status === "completed" ? (
+                <Badge variant="live" className="uppercase tracking-widest text-[10px]">
+                  Final
+                </Badge>
+              ) : match.status === "innings_break" ? (
+                <Badge variant="reconnecting" className="uppercase tracking-widest text-[10px]">
+                  Innings Break
+                </Badge>
+              ) : match.status === "scheduled" ? (
+                <Badge variant="neutral" className="uppercase tracking-widest text-[10px]">
+                  Pre-Match
+                </Badge>
+              ) : innings.innings === match.currentInnings ? (
                 <ConnectionBadge state={connectionState} />
               ) : (
                 <Badge variant="neutral" className="uppercase tracking-widest text-[10px]">
@@ -100,24 +116,82 @@ export function Scoreboard({
                       {match.target}
                     </span>
                   </div>
-                  <div>
-                    <span className="text-foreground-subtle">P&apos;SHIP </span>
+                  {match.currentPartnership && (
+                    <div>
+                      <span className="text-foreground-subtle">P&apos;SHIP </span>
+                      <span className="font-mono font-bold text-foreground">
+                        {match.currentPartnership.runs}({match.currentPartnership.balls})
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
+              {innings.innings === 1 && match.status === "live" && (
+                <>
+                  {match.currentPartnership && (
+                    <div>
+                      <span className="text-foreground-subtle">P&apos;SHIP </span>
+                      <span className="font-mono font-bold text-foreground">
+                        {match.currentPartnership.runs}({match.currentPartnership.balls})
+                      </span>
+                    </div>
+                  )}
+                  <div className="text-foreground-muted">
+                    Projected{" "}
                     <span className="font-mono font-bold text-foreground">
-                      {match.currentPartnership.runs}({match.currentPartnership.balls})
+                      {innings.score.overs !== "0.0"
+                        ? Math.round(innings.score.runRate * match.maxOvers)
+                        : "—"}
                     </span>
                   </div>
                 </>
               )}
-              {innings.innings === 1 && (
+              {innings.innings === 1 && match.status === "completed" && match.target > 0 && (
                 <div className="text-foreground-muted">
                   Set target of{" "}
                   <span className="font-mono font-bold text-foreground">
-                    {innings.score.runs + 1}
+                    {match.target}
                   </span>
+                </div>
+              )}
+              {innings.innings === 1 && match.status === "scheduled" && (
+                <div className="text-foreground-muted">
+                  Waiting for the first delivery
                 </div>
               )}
             </div>
           </div>
+
+          {/* Match Result Banner */}
+          {match.status === "completed" && (
+            <div className="flex flex-col gap-1.5 rounded-2xl border border-live-border bg-pastel-mint px-5 py-4 shadow-sm lg:min-w-[280px]">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-live">
+                Match Result
+              </span>
+              <p className="text-base font-black text-foreground">
+                {match.resultSummary ?? "Match completed"}
+              </p>
+              {match.target > 0 && (
+                <p className="font-mono text-[11px] text-foreground-muted tabular-nums">
+                  Target was {match.target}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Innings Break Banner */}
+          {match.status === "innings_break" && (
+            <div className="flex flex-col gap-1.5 rounded-2xl border border-six-border bg-pastel-butter px-5 py-4 shadow-sm lg:min-w-[280px]">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-six">
+                Innings Break
+              </span>
+              <p className="text-sm font-bold text-foreground tabular-nums">
+                {match.target > 0
+                  ? `${match.teamB.code} need ${match.target} runs in ${match.maxOvers} overs`
+                  : "Second innings begins shortly"}
+              </p>
+            </div>
+          )}
 
           {/* Chase Equation pill card */}
           {isLiveChase && (
@@ -154,9 +228,11 @@ export function Scoreboard({
                 />
               </div>
 
-              <p className="truncate text-[11px] text-foreground-subtle">
-                Last wkt: <span className="text-foreground-muted">{match.lastWicket}</span>
-              </p>
+              {match.lastWicket && (
+                <p className="truncate text-[11px] text-foreground-subtle">
+                  Last wkt: <span className="text-foreground-muted">{match.lastWicket}</span>
+                </p>
+              )}
             </div>
           )}
         </div>

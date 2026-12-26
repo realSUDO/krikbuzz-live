@@ -42,7 +42,7 @@ export function RecentOvers({
         {viewState === "error" && (
           <SectionError title="Could not load recent overs" onRetry={onRetry} />
         )}
-        {viewState === "empty" && (
+        {(viewState === "empty" || (viewState === "ready" && overs.length === 0)) && (
           <SectionEmpty
             title="No completed overs yet"
             description="Ball outcome pills populate here as deliveries are recorded."
@@ -88,7 +88,6 @@ export function RecentOvers({
                   {over.balls.map((ball) => (
                     <span
                       key={ball.seq}
-                      title={`seq #${ball.seq}`}
                       className={cn(
                         "inline-flex h-7 min-w-7 items-center justify-center rounded-lg border px-1 font-mono text-[11px] font-bold tabular-nums",
                         getBallChipClasses(ball)

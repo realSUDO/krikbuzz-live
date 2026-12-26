@@ -31,6 +31,8 @@ import {
   calculateRequiredRunRate,
   computeBatterStats,
   computeBowlerStats,
+  computeCurrentPartnership,
+  computeFallOfWickets,
   computeRecentOvers,
   deriveActiveCrease,
   getBowlingRotation,
@@ -238,6 +240,16 @@ function buildInningsSnapshot(
 
   const crease = deriveActiveCrease(battingPlayers, bowlingPlayers, innDeliveries);
   const completed = innRow.status === 'completed';
+  const fallOfWickets = computeFallOfWickets(innDeliveries, playersById);
+  const lastWicket =
+    fallOfWickets.length > 0 ? fallOfWickets[fallOfWickets.length - 1]! : null;
+  const currentPartnership = computeCurrentPartnership(
+    innDeliveries,
+    playersById,
+    crease.strikerId,
+    crease.nonStrikerId,
+    completed,
+  );
 
   return {
     id: innRow.id,
@@ -273,6 +285,9 @@ function buildInningsSnapshot(
       completed,
     ),
     recentOvers: computeRecentOvers(innDeliveries, playersById, completed),
+    currentPartnership,
+    lastWicket,
+    fallOfWickets,
   };
 }
 
@@ -334,6 +349,9 @@ export class PostgresMatchRepository implements MatchRepository {
         lastSeq: m.lastSeq,
         target: m.target,
         resultSummary: m.resultSummary,
+        series: m.series,
+        venue: m.venue,
+        tossSummary: m.tossSummary,
         score,
         requiredRunRate: rrr,
         activeViewers: activeViewersOf(m.id),
@@ -425,8 +443,18 @@ export class PostgresMatchRepository implements MatchRepository {
       );
 
     let openPredictionWindow: MatchDetailResponse['openPredictionWindow'] = null;
-    if (matchRow.status !== 'completed' && currentInnings) {
-      const nextOver = Math.floor(currentInnings.legalBalls / 6) + 2;
+    if (
+      matchRow.status !== 'completed' &&
+      matchRow.status !== 'innings_break' &&
+      currentInnings
+    ) {
+      const hasAnyInningsDelivery = parsedDeliveries.some(
+        (d) => d.inningsNumber === currentInnings.number,
+      );
+      const nextOver =
+        matchRow.status === 'scheduled' && !hasAnyInningsDelivery
+          ? 1
+          : Math.floor(currentInnings.legalBalls / 6) + 2;
       if (nextOver <= matchRow.maxOvers) {
         const hasDelivery = parsedDeliveries.some(
           (d) =>
@@ -453,6 +481,9 @@ export class PostgresMatchRepository implements MatchRepository {
         lastSeq: matchRow.lastSeq,
         target: matchRow.target,
         resultSummary: matchRow.resultSummary,
+        series: matchRow.series,
+        venue: matchRow.venue,
+        tossSummary: matchRow.tossSummary,
         score: currentInnings?.score ?? null,
         requiredRunRate: rrr,
         activeViewers,

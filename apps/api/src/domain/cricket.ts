@@ -2,7 +2,9 @@ import type {
   BatterStats,
   BowlerStats,
   ExtraType,
+  FallOfWicket,
   OverSummary,
+  PartnershipSnapshot,
   PlayerRecord,
   PredictionBucket,
   ScoreSnapshot,
@@ -681,6 +683,67 @@ export function computeBowlerStats(
       isCurrent: !inningsCompleted && row.playerId === currentBowlerId,
     };
   });
+}
+
+export function computeFallOfWickets(
+  deliveries: PersistedDeliveryLike[],
+  playersById: Map<string, PlayerRecord>,
+): FallOfWicket[] {
+  const fow: FallOfWicket[] = [];
+  let legalBalls = 0;
+  let score = 0;
+  let wicketNumber = 0;
+
+  for (const ball of deliveries) {
+    score += ball.totalRuns;
+    if (ball.isLegal) {
+      legalBalls += 1;
+    }
+    if (ball.isWicket) {
+      wicketNumber += 1;
+      const dismissedId = ball.dismissedPlayerId ?? ball.strikerId;
+      const batterName = playersById.get(dismissedId)?.name ?? 'Batter';
+      const bowlerName = playersById.get(ball.bowlerId)?.name ?? 'Bowler';
+      const dismissal = formatDismissal(ball.wicketType, bowlerName);
+      fow.push({
+        wicketNumber,
+        score,
+        overs: formatOvers(legalBalls),
+        batterName,
+        dismissal,
+      });
+    }
+  }
+
+  return fow;
+}
+
+export function computeCurrentPartnership(
+  deliveries: PersistedDeliveryLike[],
+  playersById: Map<string, PlayerRecord>,
+  activeStrikerId: string,
+  activeNonStrikerId: string,
+  inningsCompleted: boolean,
+): PartnershipSnapshot | null {
+  if (inningsCompleted || deliveries.length === 0) return null;
+
+  let runs = 0;
+  let balls = 0;
+  for (let i = deliveries.length - 1; i >= 0; i -= 1) {
+    const ball = deliveries[i]!;
+    if (ball.isWicket) break;
+    runs += ball.totalRuns;
+    if (ball.extraType !== 'wide') {
+      balls += 1;
+    }
+  }
+
+  return {
+    runs,
+    balls,
+    batter1Name: playersById.get(activeStrikerId)?.name ?? 'Batter',
+    batter2Name: playersById.get(activeNonStrikerId)?.name ?? 'Batter',
+  };
 }
 
 export function computeRecentOvers(

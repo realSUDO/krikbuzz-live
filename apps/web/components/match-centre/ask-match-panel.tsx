@@ -61,7 +61,6 @@ async function requestLiveAnswer(
 
 export function AskMatchPanel({
   quickPrompts,
-  askCatalog,
   lastSeq,
   currentUser,
   onRequestSignIn,
@@ -74,7 +73,6 @@ export function AskMatchPanel({
   embedded = false,
 }: {
   quickPrompts: string[];
-  askCatalog: Record<string, Omit<MockAskItem, "id">>;
   lastSeq: number;
   currentUser: PublicUser | null;
   onRequestSignIn: () => void;
@@ -92,20 +90,9 @@ export function AskMatchPanel({
     question: string;
     message: string;
   } | null>(null);
-  const [history, setHistory] = useState<MockAskItem[]>(
-    isApiLive
-      ? []
-      : [
-          {
-            id: "ask-seed",
-            ...askCatalog["who is the top scorer?"],
-          },
-        ]
-  );
+  const [history, setHistory] = useState<MockAskItem[]>([]);
 
-  const visibleHistory = isApiLive
-    ? history.filter((item) => item.id !== "ask-seed")
-    : history;
+  const visibleHistory = history;
   const isOffline = connectionState === "offline";
 
   async function submitQuestion(raw: string) {
@@ -116,61 +103,39 @@ export function AskMatchPanel({
     setIsLoading(true);
     setQuestion("");
 
-    if (isApiLive) {
-      if (!matchId || !authToken) {
-        setAskError({
-          question: trimmed,
-          message: "Please sign in to ask questions about the live match.",
-        });
-        setIsLoading(false);
-        return;
-      }
-
-      const result = await requestLiveAnswer(matchId, authToken, trimmed);
-
-      if (!result.ok) {
-        setAskError({
-          question: trimmed,
-          message: result.message,
-        });
-        setIsLoading(false);
-        return;
-      }
-
-      const item: MockAskItem = {
-        id: result.id,
+    if (!isApiLive || !matchId || !authToken) {
+      setAskError({
         question: trimmed,
-        answer: result.answer,
-        groundedSeq: result.groundedSeq ?? lastSeq,
-        refused: result.refused,
-        factsUsed: result.factsUsed,
-        latencyMs: result.latencyMs,
-      };
-      setHistory((prev) => [item, ...prev].slice(0, 6));
+        message: !isApiLive
+          ? "Live match server is unavailable right now."
+          : "Please sign in to ask questions about the live match.",
+      });
       setIsLoading(false);
       return;
     }
 
-    window.setTimeout(() => {
-      const key = trimmed.toLowerCase();
-      const matched = askCatalog[key];
+    const result = await requestLiveAnswer(matchId, authToken, trimmed);
 
-      const item: MockAskItem = matched
-        ? { id: `ask-${Date.now()}`, ...matched, groundedSeq: lastSeq }
-        : {
-            id: `ask-${Date.now()}`,
-            question: trimmed,
-            answer:
-              "I do not have enough grounded match data to answer that reliably. Try asking about current score, run rate, top scorer, or target equation.",
-            groundedSeq: lastSeq,
-            refused: true,
-            factsUsed: ["policy:strict_grounding_refusal"],
-            latencyMs: 240,
-          };
-
-      setHistory((prev) => [item, ...prev].slice(0, 4));
+    if (!result.ok) {
+      setAskError({
+        question: trimmed,
+        message: result.message,
+      });
       setIsLoading(false);
-    }, 450);
+      return;
+    }
+
+    const item: MockAskItem = {
+      id: result.id,
+      question: trimmed,
+      answer: result.answer,
+      groundedSeq: result.groundedSeq ?? lastSeq,
+      refused: result.refused,
+      factsUsed: result.factsUsed,
+      latencyMs: result.latencyMs,
+    };
+    setHistory((prev) => [item, ...prev].slice(0, 6));
+    setIsLoading(false);
   }
 
   function handleFormSubmit(e: React.FormEvent) {
@@ -207,8 +172,14 @@ export function AskMatchPanel({
               <button
                 key={prompt}
                 type="button"
-                disabled={isOffline || !currentUser || isLoading}
-                onClick={() => void submitQuestion(prompt)}
+                disabled={isOffline || isLoading}
+                onClick={() => {
+                  if (!currentUser) {
+                    onRequestSignIn();
+                    return;
+                  }
+                  void submitQuestion(prompt);
+                }}
                 className={cn(
                   "rounded-full bg-surface px-3 py-1.5 text-left text-[11px] font-semibold text-foreground-muted shadow-xs transition-colors",
                   "hover:bg-pastel-sky hover:text-lime disabled:cursor-not-allowed disabled:opacity-45"
@@ -229,7 +200,7 @@ export function AskMatchPanel({
           >
             {isLoading && (
               <div className="rounded-xl bg-surface px-3.5 py-3 text-xs font-medium text-lime shadow-xs">
-                Checking bounded match facts through seq #{lastSeq}…
+                Checking live match stats…
               </div>
             )}
 
@@ -275,12 +246,12 @@ export function AskMatchPanel({
                   {item.refused ? (
                     <span className="inline-flex items-center gap-1 font-semibold text-stale">
                       <IconShieldAlert size={11} />
-                      Refused · Out of scope
+                      Out of scope
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 font-semibold text-lime">
                       <IconSparkles size={11} />
-                      Grounded at seq #{item.groundedSeq}
+                      From live match stats
                     </span>
                   )}
                   <span className="text-foreground-subtle">{item.latencyMs}ms</span>
@@ -327,7 +298,7 @@ export function AskMatchPanel({
                 </Button>
               </div>
               <p className="px-2 text-[10px] font-medium text-foreground-muted">
-                Strictly bounded stats · Refuses speculation
+                Answers based strictly on live match stats
               </p>
             </form>
           )}

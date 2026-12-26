@@ -316,7 +316,6 @@ export function MatchTickerStrip({
           return (
             <div
               key={match.id}
-              title="Preview match — full mock feed available on demo match"
               className={cn(
                 "min-w-[215px] shrink-0 rounded-2xl border border-transparent px-3.5 py-2.5 opacity-90",
                 match.pastel
@@ -420,7 +419,9 @@ function QuickCheckSection({
               {formatRunRate(innings.score.runRate)}
             </p>
             <p className="text-[10px] font-semibold text-lime">
-              RRR {formatRunRate(rrr)}
+              {innings.innings === 2 && match.target > 0
+                ? `RRR ${formatRunRate(rrr)}`
+                : "1st innings"}
             </p>
           </div>
         </div>
@@ -431,13 +432,22 @@ function QuickCheckSection({
           </p>
           <div className="mt-1.5 rounded-xl bg-surface px-3 py-2 tabular-nums">
             <p className="font-mono text-base font-black text-foreground">
-              {match.currentPartnership.runs}
-              <span className="ml-1 text-xs font-semibold text-foreground-subtle">
-                ({match.currentPartnership.balls})
-              </span>
+              {match.currentPartnership ? (
+                <>
+                  {match.currentPartnership.runs}
+                  <span className="ml-1 text-xs font-semibold text-foreground-subtle">
+                    ({match.currentPartnership.balls})
+                  </span>
+                </>
+              ) : (
+                "—"
+              )}
             </p>
             <p className="truncate text-[10px] font-medium text-foreground-muted">
-              Kohli · Pandya
+              {match.currentPartnership?.batter1Name &&
+              match.currentPartnership?.batter2Name
+                ? `${match.currentPartnership.batter1Name} · ${match.currentPartnership.batter2Name}`
+                : "Waiting for play"}
             </p>
           </div>
         </div>
@@ -448,14 +458,20 @@ function QuickCheckSection({
           </p>
           <div className="mt-1.5 rounded-xl bg-surface px-3 py-2 tabular-nums">
             <p className="font-mono text-base font-black text-foreground">
-              {topBatter?.runs ?? 0}
-              {!topBatter?.isOut ? "*" : ""}
-              <span className="ml-1 text-xs font-semibold text-foreground-subtle">
-                ({topBatter?.balls ?? 0})
-              </span>
+              {topBatter ? (
+                <>
+                  {topBatter.runs}
+                  {!topBatter.isOut ? "*" : ""}
+                  <span className="ml-1 text-xs font-semibold text-foreground-subtle">
+                    ({topBatter.balls})
+                  </span>
+                </>
+              ) : (
+                "—"
+              )}
             </p>
             <p className="truncate text-[10px] font-medium text-foreground-muted">
-              {topBatter?.name ?? "—"}
+              {topBatter?.name ?? "No balls yet"}
             </p>
           </div>
         </div>
@@ -466,10 +482,10 @@ function QuickCheckSection({
           </p>
           <div className="mt-1.5 rounded-xl bg-surface px-3 py-2 tabular-nums">
             <p className="truncate text-xs font-bold text-foreground">
-              S. Yadav 8 (6)
+              {match.lastWicket ?? "No wickets yet"}
             </p>
             <p className="truncate text-[10px] font-medium text-foreground-subtle">
-              112/4 · 12.2 ov
+              {innings.score.wickets} down in {innings.score.overs} ov
             </p>
           </div>
         </div>
@@ -627,20 +643,27 @@ export function MatchFeed({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-          {liveMatches.map((m) => (
-            <MatchCardItem
-              key={m.id}
-              match={m}
-              isActive={m.id === activeMatchId}
-              onSelect={onSelectMatch}
-            />
-          ))}
-        </div>
+        {liveMatches.length === 0 ? (
+          <SectionEmpty
+            title="No match live right now"
+            description="Open the demo match below to follow live updates once play begins."
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+            {liveMatches.map((m) => (
+              <MatchCardItem
+                key={m.id}
+                match={m}
+                isActive={m.id === activeMatchId}
+                onSelect={onSelectMatch}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 2. Quick Check Pulse (Recent Balls, Rates, Key Moments, Predict hook) */}
-      {liveMatchMeta && currentInnings && balls && predictionWindow && (
+      {liveMatchMeta && currentInnings && balls && balls.length > 0 && predictionWindow && (
         <QuickCheckSection
           match={liveMatchMeta}
           innings={currentInnings}

@@ -101,7 +101,14 @@ export function BallTimeline({
           />
         )}
 
-        {viewState === "ready" && filtered.length === 0 && (
+        {viewState === "ready" && balls.length === 0 && (
+          <SectionEmpty
+            title="Waiting for first delivery"
+            description="Each ball appears here in order with live AI commentary once play begins."
+          />
+        )}
+
+        {viewState === "ready" && balls.length > 0 && filtered.length === 0 && (
           <SectionEmpty
             title={`No ${filter} in recent deliveries`}
             description="Switch back to All Balls to view the complete delivery sequence."
@@ -172,8 +179,6 @@ export function BallTimeline({
                         </p>
 
                         <div className="flex items-center gap-1.5 font-mono text-[10px] text-foreground-subtle tabular-nums">
-                          <span>#{ball.seq}</span>
-                          <span aria-hidden="true">·</span>
                           <span>{formatClockTime(ball.createdAt)}</span>
                         </div>
                       </div>

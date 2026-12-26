@@ -1,6 +1,6 @@
 # Stage 6.5 — Product Polish, Realism & UX Hardening Plan (Sessions)
 
-**Status:** Draft — Ready for Session 1 (v0.1)  
+**Status:** Session 1 Locked — Ready for Session 2 (v1.0)  
 **Date:** 2026-12-26  
 **Spec Reference:** [`spec.md`](./spec.md)  
 **Branch:** `feat/stage-6.5-polish-and-realism`
@@ -13,8 +13,8 @@
 
 | Session | Focus | Code Changes? | Exit Checkpoint |
 | :---: | :--- | :---: | :--- |
-| **1** | **User-Perspective Bug Audit & Design Inspiration** | No (research + spec update) | Complete prioritized Bug Ledger (`P0`/`P1`/`P2`), reference screenshots/notes (ESPNcricinfo, Cricbuzz, SofaScore, Athletic), locked theme decision (`UQ-65-01`), confirmed fix order |
-| **2** | **Kill All Mock Data & Dev Leaks (Honesty Pass)** | Yes (`api` + `web` + migration `0005` if approved) | Zero fake matches (`SA vs ENG`, `MI vs RCB`, etc.), zero `MOCK_DATASET` runtime leaks, dev `States` popover gone in prod, real `currentPartnership` / `lastWicket` / `fallOfWickets` / match metadata |
+| **1** | **User-Perspective Bug Audit & Design Inspiration** | No (research + spec update) | ✅ **Done** — P0/P1/P2 ledger, 4-app inspiration notes, `UQ-65-01..04` locked |
+| **2** | **Kill All Mock Data & Dev Leaks (Honesty Pass)** | Yes (`api` + `web` + migration `0005` if approved) | ✅ **Done** — Zero fake matches/fallbacks, Dev Preview removed, migration `0005`, real `currentPartnership` / `lastWicket` / `fallOfWickets`, `resultSummary` banner, 94/94 tests + lint + build green |
 | **3** | **Smart, Realistic T20 Cricket Simulator** | Yes (`apps/api/src/domain/` + tests) | Phase-aware (PP/Mid/Death), RRR chase-aware, role/tailender-aware, set-batter curve, 4-over bowler quota, free-hit after no-ball, 200-innings Monte-Carlo sanity test passing |
 | **4** | **Predictions UX Overhaul** | Yes (`apps/web` + minor `api` read helper if needed) | Crystal-clear target over, live balls-to-lock countdown, `+10 / +3 / 0` scoring legend, real previous-over outcome & points, rank summary, smooth sign-in-to-predict flow |
 | **5** | **Authentic Cricket UI Redesign (Anti-Dashboard)** | Yes (`apps/web` + PWA theme/icons) | Reference-inspired redesign across desktop (1440px) & mobile (390px): sharp score hero, over-grouped commentary feed, clean scorecard + FoW, compact recent-overs strip, calm hairline hierarchy, matching PWA manifest/icons |
@@ -84,12 +84,16 @@
 
 ---
 
-## Session 5 — Authentic Cricket UI Redesign (Anti-Dashboard)
+## Session 5 — Authentic Cricket UI Redesign (Anti-Dashboard + Dual Theme)
 
-- Apply the locked Session 1 visual system cleanly in `apps/web/app/globals.css` (and align PWA `manifest.ts`, `layout.tsx` `themeColor`, and `public/icons/`!).
-- Refactor match centre components (`app-shell`, `match-header`, `scoreboard`, `recent-overs`, `commentary-feed`, `ball-timeline`, `player-stats`, `fan-chat`, `leaderboard-table`, `ask-match-panel`, `match-feed`) to eliminate nested card bloat and deliver broadcast-grade score hierarchy.
-- Add end-of-over summary dividers inside the commentary feed and real **Fall of Wickets** + **Partnership** readouts in the scorecard.
-- Independently tune **Mobile (390px)** and **Desktop (1440px)** layouts — zero horizontal overflow, clean focus rings, accessible contrast, reduced-motion support.
+- Implement the locked `UQ-65-01` token system in `apps/web/app/globals.css`:
+  - **Light mode:** crisp off-white editorial surfaces + whisper-soft muted pastel accents (no loud rainbow wrappers).
+  - **Dark mode:** **OLED green-black on mobile (`< lg`)** and **softer charcoal-forest on desktop (`>= lg`)**, toggleable via header Sun/Moon/System switcher (persisted in `localStorage`, zero flash on reload).
+  - Align PWA `manifest.ts` and `layout.tsx` viewport `themeColor` media rules (`prefers-color-scheme`).
+- Refactor match centre components (`app-shell`, `match-header`, `scoreboard`, `recent-overs`, `ball-timeline`, `player-stats`, `fan-chat`, `leaderboard-table`, `ask-match-panel`, `match-feed`) to eliminate nested card bloat and deliver broadcast-grade score hierarchy.
+- Remove the duplicate `AI Commentary Desk` card in favor of a single over-grouped Ball-by-Ball feed with bold **End-of-Over summary banners**.
+- Add real **Fall of Wickets** + **Partnership** readouts in the scorecard and clean `resultSummary` banner on finished matches.
+- Independently tune **Mobile (390px)** (Live Match default landing + sticky compact score bar) and **Desktop (1440px)** layouts — zero horizontal overflow, clean focus rings, accessible contrast, reduced-motion support.
 
 ---
 
