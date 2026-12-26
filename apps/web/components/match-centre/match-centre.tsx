@@ -191,6 +191,24 @@ export function MatchCentre() {
   >({});
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const [logoTriggerKey, setLogoTriggerKey] = useState(1);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  // Collapse bottom nav + excess bottom padding when mobile virtual keyboard opens
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const update = () => {
+      // If visual viewport shrinks significantly below layout viewport, soft keyboard is open
+      const isKb = window.innerHeight - vv.height > 120;
+      setKeyboardOpen(isKb);
+    };
+
+    update();
+    vv.addEventListener("resize", update);
+    return () => vv.removeEventListener("resize", update);
+  }, []);
 
   const liveMatch = useLiveMatch(
     activeMatchId,
@@ -822,7 +840,12 @@ export function MatchCentre() {
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 pb-28 sm:px-6 lg:py-6 lg:pb-10"
+        className={cn(
+          "mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 sm:px-6 lg:py-6 lg:pb-10",
+          keyboardOpen && (mobileTab === "fans" || mobileTab === "ask")
+            ? "pb-2"
+            : "pb-28"
+        )}
       >
         <div className="space-y-4 lg:space-y-5">
           {/* Connection degradation banner (Reconnecting / Offline / Stale) */}
@@ -1206,6 +1229,72 @@ export function MatchCentre() {
                   onRetry={handleReconnect}
                 />
 
+                {upcomingMatchCards.length > 0 && (
+                  <section aria-label="Upcoming matches" className="space-y-3 border-t border-border pt-4">
+                    <div className="flex items-center justify-between px-0.5">
+                      <h2 className="inline-flex items-center gap-2 text-[15px] font-bold tracking-[-0.02em] text-foreground">
+                        <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-secondary" />
+                        Upcoming Matches
+                      </h2>
+                      <span className="font-mono text-[10px] font-semibold text-foreground-subtle tabular-nums">
+                        {upcomingMatchCards.length} upcoming
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {upcomingMatchCards.map((m, idx) => (
+                        <article
+                          key={m.id}
+                          className={cn(
+                            "flex items-stretch overflow-hidden rounded-2xl border",
+                            idx % 2 === 0
+                              ? "border-pastel-peach-border bg-pastel-peach"
+                              : "border-pastel-mint-border bg-pastel-mint"
+                          )}
+                        >
+                          <div className="relative w-[96px] shrink-0 bg-surface-elevated">
+                            <Image
+                              src={getMatchThumbnailSrc(m.venue)}
+                              alt={m.venue ? `${m.venue} stadium` : `${m.team1.name} vs ${m.team2.name}`}
+                              fill
+                              sizes="96px"
+                              className="object-cover"
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 bg-gradient-to-r from-black/15 to-transparent"
+                            />
+                          </div>
+
+                          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 px-3.5 py-2.5">
+                            <div className="flex items-center justify-between gap-2 text-[10px] text-foreground-muted">
+                              <span className="truncate font-semibold uppercase tracking-wide text-foreground-subtle">
+                                {m.format}
+                              </span>
+                              <span className="shrink-0 font-mono text-[10px] font-semibold uppercase text-foreground-subtle">
+                                Up next
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                              <TeamFlag code={m.team1.code} name={m.team1.name} size="xs" />
+                              <span>{m.team1.code}</span>
+                              <span className="font-normal text-foreground-subtle">vs</span>
+                              <span>{m.team2.code}</span>
+                              <TeamFlag code={m.team2.code} name={m.team2.name} size="xs" />
+                            </div>
+
+                            {m.venue && (
+                              <p className="truncate text-[11px] text-foreground-subtle">
+                                {m.venue}
+                              </p>
+                            )}
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 {recentResultCards.length > 0 && (
                   <section aria-label="Recent results" className="space-y-3 border-t border-border pt-4">
                     <div className="flex items-center justify-between px-0.5">
@@ -1271,78 +1360,12 @@ export function MatchCentre() {
                               <p className="truncate text-[11.5px] font-semibold text-live">
                                 {m.statusLine}
                               </p>
-                              <span className="shrink-0 text-[11px] font-semibold text-lime">
+                              <span className="shrink-0 rounded-full border border-lime-border bg-lime-soft px-2.5 py-0.5 text-[10.5px] font-bold text-lime">
                                 View →
                               </span>
                             </div>
                           </div>
                         </button>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {upcomingMatchCards.length > 0 && (
-                  <section aria-label="Upcoming matches" className="space-y-3 border-t border-border pt-4">
-                    <div className="flex items-center justify-between px-0.5">
-                      <h2 className="inline-flex items-center gap-2 text-[15px] font-bold tracking-[-0.02em] text-foreground">
-                        <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-secondary" />
-                        Upcoming Matches
-                      </h2>
-                      <span className="font-mono text-[10px] font-semibold text-foreground-subtle tabular-nums">
-                        {upcomingMatchCards.length} upcoming
-                      </span>
-                    </div>
-                    <div className="space-y-2.5">
-                      {upcomingMatchCards.map((m, idx) => (
-                        <article
-                          key={m.id}
-                          className={cn(
-                            "flex items-stretch overflow-hidden rounded-2xl border",
-                            idx % 2 === 0
-                              ? "border-pastel-peach-border bg-pastel-peach"
-                              : "border-pastel-mint-border bg-pastel-mint"
-                          )}
-                        >
-                          <div className="relative w-[96px] shrink-0 bg-surface-elevated">
-                            <Image
-                              src={getMatchThumbnailSrc(m.venue)}
-                              alt={m.venue ? `${m.venue} stadium` : `${m.team1.name} vs ${m.team2.name}`}
-                              fill
-                              sizes="96px"
-                              className="object-cover"
-                            />
-                            <div
-                              aria-hidden="true"
-                              className="absolute inset-0 bg-gradient-to-r from-black/15 to-transparent"
-                            />
-                          </div>
-
-                          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 px-3.5 py-2.5">
-                            <div className="flex items-center justify-between gap-2 text-[10px] text-foreground-muted">
-                              <span className="truncate font-semibold uppercase tracking-wide text-foreground-subtle">
-                                {m.format}
-                              </span>
-                              <span className="shrink-0 font-mono text-[10px] font-semibold uppercase text-foreground-subtle">
-                                Up next
-                              </span>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-foreground">
-                              <TeamFlag code={m.team1.code} name={m.team1.name} size="xs" />
-                              <span>{m.team1.code}</span>
-                              <span className="font-normal text-foreground-subtle">vs</span>
-                              <span>{m.team2.code}</span>
-                              <TeamFlag code={m.team2.code} name={m.team2.name} size="xs" />
-                            </div>
-
-                            {m.venue && (
-                              <p className="truncate text-[11px] text-foreground-subtle">
-                                {m.venue}
-                              </p>
-                            )}
-                          </div>
-                        </article>
                       ))}
                     </div>
                   </section>
@@ -1440,7 +1463,11 @@ export function MatchCentre() {
         </div>
       </footer>
 
-      <MobileTabBar value={mobileTab} onChange={handleMobileTabChange} />
+      <MobileTabBar
+        value={mobileTab}
+        onChange={handleMobileTabChange}
+        forceHidden={keyboardOpen}
+      />
 
       <AuthModal
         open={authModalOpen}

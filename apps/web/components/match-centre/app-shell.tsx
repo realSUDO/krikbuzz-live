@@ -588,18 +588,21 @@ const MOBILE_TABS: Array<{
 export function MobileTabBar({
   value,
   onChange,
+  forceHidden = false,
 }: {
   value: MobileNavTab;
   onChange: (next: MobileNavTab) => void;
+  forceHidden?: boolean;
 }) {
   const navListRef = useRef<HTMLUListElement | null>(null);
-  const [hidden, setHidden] = useState(false);
+  const [scrollHidden, setScrollHidden] = useState(false);
   const lastScrollYRef = useRef(0);
+  const hidden = forceHidden || scrollHidden;
 
   // Always reveal the tab bar when switching tabs
   useEffect(() => {
     queueMicrotask(() => {
-      setHidden(false);
+      setScrollHidden(false);
       lastScrollYRef.current = typeof window !== "undefined" ? window.scrollY : 0;
     });
   }, [value]);
@@ -617,16 +620,16 @@ export function MobileTabBar({
         const delta = currY - lastScrollYRef.current;
 
         if (currY < 48) {
-          setHidden(false);
+          setScrollHidden(false);
           lastScrollYRef.current = currY;
           return;
         }
 
         if (delta > 16) {
-          setHidden(true);
+          setScrollHidden(true);
           lastScrollYRef.current = currY;
         } else if (delta < -12) {
-          setHidden(false);
+          setScrollHidden(false);
           lastScrollYRef.current = currY;
         }
       });

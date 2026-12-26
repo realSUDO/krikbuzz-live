@@ -877,6 +877,12 @@ export function FanChat({
                 <input
                   type="text"
                   value={draft}
+                  onFocus={(e) => {
+                    const el = e.currentTarget;
+                    window.setTimeout(() => {
+                      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                    }, 120);
+                  }}
                   onChange={(e) => {
                     setDraft(e.target.value);
                     if (feedback) setFeedback(null);

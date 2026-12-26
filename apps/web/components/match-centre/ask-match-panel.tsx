@@ -580,6 +580,12 @@ export function AskMatchPanel({
                   <input
                     type="text"
                     value={question}
+                    onFocus={(e) => {
+                      const el = e.currentTarget;
+                      window.setTimeout(() => {
+                        el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                      }, 120);
+                    }}
                     onChange={(e) => setQuestion(e.target.value)}
                     placeholder="Ask about the match…"
                     aria-label="Ask a question about the match"
