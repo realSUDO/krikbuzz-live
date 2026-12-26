@@ -36,7 +36,7 @@ const STATUS_META: Record<
   offline: {
     label: "Offline",
     badgeVariant: "offline",
-    bannerTitle: "Offline — showing cached scoreboard",
+    bannerTitle: "Offline: showing cached scoreboard",
     bannerBody: (time) =>
       time
         ? `Last updated at ${time}. Predictions, chat, and Ask AI are paused until you reconnect.`

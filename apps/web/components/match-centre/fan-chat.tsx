@@ -94,7 +94,7 @@ export function FanChat({
       if (sentTimestampsRef.current.length >= RATE_LIMIT_MAX) {
         setFeedback({
           kind: "rate_limit",
-          message: "Slow down — max 5 messages per 10 seconds.",
+          message: "Slow down. Max 5 messages per 10 seconds.",
         });
         return;
       }
@@ -128,11 +128,12 @@ export function FanChat({
   const headerStrip = (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-foreground/[0.08] px-3.5 py-2">
       <div className="flex items-center gap-2">
-        <h2 className="text-[13px] font-bold tracking-tight text-foreground">
-          {embedded ? "Live Chat" : "Live Chat"}
+        <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-live" />
+        <h2 className="text-base font-semibold leading-snug tracking-[-0.015em] text-foreground">
+          Live Chat
         </h2>
         {!showMatchPicker && matchLabel && (
-          <span className="font-mono text-[10px] font-semibold text-foreground-subtle">
+          <span className="text-xs font-medium text-foreground-subtle">
             {matchLabel}
           </span>
         )}
@@ -190,7 +191,7 @@ export function FanChat({
         <div className="p-4">
           <SectionEmpty
             title="Quiet in here"
-            description="Say hello — first message gets the stream going."
+            description="Say hello to get the stream going."
             className="border-0 bg-transparent py-8"
           />
         </div>
@@ -230,7 +231,7 @@ export function FanChat({
                   </span>
                   <span>{msg.text}</span>
                 </p>
-                <span className="mt-0.5 shrink-0 font-mono text-[9.5px] text-foreground-subtle opacity-0 transition-opacity group-hover:opacity-100 tabular-nums">
+                <span className="mt-0.5 shrink-0 font-mono text-[11px] text-foreground-subtle opacity-0 transition-opacity group-hover:opacity-100 tabular-nums">
                   {formatClockTime(msg.createdAt)}
                 </span>
               </div>
@@ -252,7 +253,7 @@ export function FanChat({
 
       {/* Sleek bottom composer bar */}
       {viewState === "ready" && (
-        <div className="border-t border-foreground/[0.08] p-2.5">
+        <div className="border-t border-hairline p-2.5">
           {isOffline ? (
             <div className="flex items-center justify-center gap-1.5 py-1 text-xs text-foreground-muted">
               <IconWifiOff size={13} className="shrink-0 text-offline" />

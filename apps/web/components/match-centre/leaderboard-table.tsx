@@ -49,7 +49,7 @@ export function LeaderboardTable({
         <div className="p-4">
           <SectionEmpty
             title="No standings yet"
-            description="Be the first to predict an over — points settle automatically after each over."
+            description="Be the first to predict an over. Points settle automatically after each over."
             className="py-7"
           />
         </div>
@@ -163,7 +163,8 @@ export function LeaderboardTable({
     <Card tone="butter" className="overflow-hidden">
       <CardHeader>
         <div className="flex items-center gap-2">
-          <IconTrophy size={14} className="text-six" />
+          <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-six" />
+          <IconTrophy size={15} className="text-six" />
           <CardTitle>Match Leaderboard</CardTitle>
         </div>
         <span className="font-mono text-[11px] font-medium text-foreground-subtle tabular-nums">

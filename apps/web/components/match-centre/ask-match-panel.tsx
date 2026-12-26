@@ -167,13 +167,14 @@ export function AskMatchPanel({
 
   const headerStrip = (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-foreground/[0.08] px-3.5 py-2">
-      <div className="flex items-center gap-1.5">
-        <IconSparkles size={14} className="text-boundary" />
-        <h2 className="text-[13px] font-bold tracking-tight text-foreground">
+      <div className="flex items-center gap-2">
+        <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-boundary" />
+        <h2 className="inline-flex items-center gap-1.5 text-base font-semibold leading-snug tracking-[-0.015em] text-foreground">
+          <IconSparkles size={14} className="text-boundary" />
           Ask AI
         </h2>
         {!showMatchPicker && matchLabel && (
-          <span className="font-mono text-[10px] font-semibold text-foreground-subtle">
+          <span className="text-xs font-medium text-foreground-subtle">
             {matchLabel}
           </span>
         )}
@@ -328,7 +329,7 @@ export function AskMatchPanel({
           </div>
 
           {/* Sleek bottom composer bar */}
-          <div className="border-t border-foreground/[0.08] p-2.5">
+          <div className="border-t border-hairline p-2.5">
             {isOffline ? (
               <div className="flex items-center justify-center gap-1.5 py-1 text-xs text-foreground-muted">
                 <IconWifiOff size={13} className="shrink-0 text-offline" />

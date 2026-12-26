@@ -945,7 +945,8 @@ export function MatchCentre() {
                 {upcomingMatchCards.length > 0 && (
                   <section aria-label="Upcoming matches" className="space-y-3 border-t border-border pt-4">
                     <div className="flex items-center justify-between px-0.5">
-                      <h2 className="text-xs font-bold uppercase tracking-wider text-foreground-muted">
+                      <h2 className="inline-flex items-center gap-2 text-[15px] font-bold tracking-[-0.02em] text-foreground">
+                        <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-secondary" />
                         Upcoming Matches
                       </h2>
                       <span className="font-mono text-[10px] font-semibold text-foreground-subtle tabular-nums">

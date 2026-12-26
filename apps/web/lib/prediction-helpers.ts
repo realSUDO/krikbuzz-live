@@ -96,7 +96,7 @@ export function getPredictionTimingInfo(params: {
       currentOversDisplay: params.currentOversDisplay,
       ballsToLock: null,
       lockCountdownLabel: "Locked",
-      subtitle: `Over ${params.targetOver} has started — locked`,
+      subtitle: `Over ${params.targetOver} has started (locked)`,
     };
   }
 

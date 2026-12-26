@@ -39,7 +39,7 @@ export function BrandLogo() {
       >
         K
       </span>
-      <span className="text-[15px] font-bold tracking-tight text-foreground">
+      <span className="font-display text-xl font-bold tracking-wide text-foreground">
         Krik<span className="text-lime">buzz</span>
       </span>
     </span>
@@ -201,15 +201,15 @@ export function MobileScoreStrip({
         {/* Row 1: Team · Score · Overs + Expand Chevron */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-lime">
+            <span className="text-xs font-bold uppercase tracking-wider text-lime">
               {innings.battingTeam.code}
             </span>
-            <span className="font-mono text-[26px] font-black leading-none tracking-tight text-foreground">
+            <span className="score-display text-[34px] font-bold leading-[0.95] text-foreground">
               {innings.score.runs}
-              <span className="text-xl font-normal text-foreground-subtle">/</span>
+              <span className="mx-0.5 text-[24px] font-semibold text-foreground-subtle">/</span>
               {innings.score.wickets}
             </span>
-            <span className="font-mono text-xs text-foreground-muted">
+            <span className="text-xs font-medium text-foreground-muted tabular-nums">
               ({innings.score.overs})
             </span>
           </div>
@@ -217,7 +217,7 @@ export function MobileScoreStrip({
           <div className="flex shrink-0 items-center gap-2">
             <span
               className={cn(
-                "font-mono text-[10px] font-bold uppercase tracking-wider",
+                "text-[11px] font-semibold uppercase tracking-wide tabular-nums",
                 match.status === "completed"
                   ? "text-live"
                   : match.status === "innings_break"
@@ -260,7 +260,7 @@ export function MobileScoreStrip({
             </span>
           ) : match.status === "scheduled" ? (
             <span className="truncate text-foreground-muted">
-              {match.title} · waiting for first ball
+              {match.title.replace(/\s*—\s*/g, " · ")} · waiting for first ball
             </span>
           ) : isLiveChase ? (
             <span className="truncate font-semibold text-foreground">
@@ -273,7 +273,7 @@ export function MobileScoreStrip({
             </span>
           ) : (
             <span className="truncate text-foreground-muted">
-              {match.title}
+              {match.title.replace(/\s*—\s*/g, " · ")}
               {match.currentPartnership
                 ? ` · P'ship ${match.currentPartnership.runs}(${match.currentPartnership.balls})`
                 : ""}
@@ -292,7 +292,7 @@ export function MobileScoreStrip({
 
         {/* Row 3: Compact live crease line */}
         {(striker || nonStriker || bowler) && match.status === "live" && (
-          <div className="flex items-center justify-between gap-2 border-t border-foreground/[0.07] pt-1.5 text-[11px] text-foreground-muted">
+          <div className="flex items-center justify-between gap-2 border-t border-hairline pt-1.5 text-[11px] text-foreground-muted">
             <span className="truncate">
               {striker && (
                 <span className="font-semibold text-foreground">
@@ -319,10 +319,10 @@ export function MobileScoreStrip({
       {expanded && (
         <div
           id="mobile-scorecard-drawer"
-          className="kb-scroll max-h-[62vh] overflow-y-auto border-t border-foreground/[0.08] bg-pastel-sky shadow-md"
+          className="kb-scroll max-h-[62vh] overflow-y-auto border-t border-hairline bg-pastel-sky shadow-md"
         >
           {/* Compact match meta + innings switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-foreground/[0.08] px-4 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2">
             <p className="min-w-0 truncate text-[11px] text-foreground-muted">
               {match.venue || match.series}
               {match.toss ? ` · ${match.toss}` : ""}
@@ -391,10 +391,10 @@ export function MobileTabBar({
   onChange: (next: MobileNavTab) => void;
 }) {
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-background via-background/85 to-transparent px-4 pt-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
       <nav
         aria-label="Mobile navigation"
-        className="pointer-events-auto w-full max-w-[290px] rounded-full border border-border-strong/70 bg-surface shadow-lg"
+        className="pointer-events-auto w-full max-w-[290px] rounded-full border border-border-strong bg-surface-elevated shadow-[0_10px_30px_rgba(0,0,0,0.28)] ring-1 ring-foreground/[0.06]"
       >
         <ul className="grid grid-cols-4 items-center px-1.5 py-1.5">
           {MOBILE_TABS.map((tab) => {
@@ -410,8 +410,8 @@ export function MobileTabBar({
                   className={cn(
                     "mx-auto flex h-11 w-14 items-center justify-center rounded-full transition-colors duration-150",
                     active
-                      ? "bg-pastel-sky text-lime"
-                      : "text-foreground-subtle hover:text-foreground-muted"
+                      ? "bg-lime-soft text-lime ring-1 ring-lime-border"
+                      : "text-foreground-muted hover:text-foreground"
                   )}
                 >
                   {tab.icon}

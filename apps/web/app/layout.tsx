@@ -1,22 +1,32 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Barlow_Condensed, Inter, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
 import { SwRegister } from "@/components/pwa/sw-register";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const barlowCondensed = Barlow_Condensed({
+  variable: "--font-barlow-condensed",
   subsets: ["latin"],
+  weight: ["600", "700", "800"],
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
   applicationName: "Krikbuzz Live",
-  title: "Krikbuzz Live — Real-Time Cricket Match Centre",
+  title: "Krikbuzz Live | Real-Time Cricket Match Centre",
   description:
     "Mobile-first real-time cricket match centre with ball-by-ball timeline, grounded AI commentary, over predictions, leaderboard, and fan chat.",
   appleWebApp: {
@@ -38,7 +48,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#FAFBFD" },
-    { media: "(prefers-color-scheme: dark)", color: "#050706" },
+    { media: "(prefers-color-scheme: dark)", color: "#0F1419" },
   ],
   colorScheme: "light dark",
 };
@@ -50,7 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${barlowCondensed.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground selection:bg-lime-soft selection:text-lime">
         <Script id="krikbuzz-theme-init" strategy="beforeInteractive">

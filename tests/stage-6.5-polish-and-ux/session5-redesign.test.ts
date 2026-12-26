@@ -20,10 +20,10 @@ describe("Stage 6.5 Session 5 — Authentic Cricket UI Redesign & Dual Theme", (
     expect(css).toContain("#EEF5FC");
     expect(css).toContain("#FCF1EB");
     expect(css).toContain("#ECF7F1");
-    expect(css).toContain("#050706");
-    expect(css).toContain("#101513");
-    expect(css).toContain("#A3E635");
-    expect(css).toContain("@media (min-width: 1024px)");
+    expect(css).toContain("#0F1419");
+    expect(css).toContain("#182028");
+    expect(css).toContain("#60A5FA");
+    expect(css).toContain("#34D399");
     expect(manifest).toContain('background_color: "#FAFBFD"');
     expect(manifest).toContain('theme_color: "#0F4C81"');
     expect(appShell).toContain("ThemeToggle");

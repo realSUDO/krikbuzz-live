@@ -152,11 +152,11 @@ export function PredictionPanel({
 
   const emptyCopy =
     matchStatus === "completed"
-      ? "Match finished — check final standings on the leaderboard."
+      ? "Match finished. Check final standings on the leaderboard."
       : matchStatus === "innings_break"
-        ? "Innings break — Over 1 opens when the chase begins."
+        ? "Innings break. Over 1 opens when the chase begins."
         : matchStatus === "live"
-          ? "Final over in progress — no more windows left."
+          ? "Final over in progress. No more windows left."
           : "Predictions open before the first ball of each over.";
 
   const hasFooterRows =
@@ -165,27 +165,30 @@ export function PredictionPanel({
 
   return (
     <Card tone="peach" className="overflow-hidden">
-      {/* Single clean header row — target over on left, live lock countdown on right */}
+      {/* Single clean header row: target over on left, live lock countdown on right */}
       <div
         className={cn(
-          "flex items-center justify-between gap-2 border-b border-foreground/[0.08]",
+          "flex items-center justify-between gap-2 border-b border-hairline",
           compact ? "px-3.5 py-2.5" : "px-4 py-3"
         )}
       >
-        <div className="flex min-w-0 items-baseline gap-1.5">
-          <h2 className="truncate text-[13px] font-bold tracking-tight text-foreground">
-            {windowInfo ? `Predict Over ${windowInfo.over}` : "Over Predictions"}
-          </h2>
-          {windowInfo && (
-            <span className="shrink-0 font-mono text-[10px] font-semibold uppercase text-foreground-subtle">
-              Inn {windowInfo.innings}
-            </span>
-          )}
+        <div className="flex min-w-0 items-center gap-2">
+          <span aria-hidden="true" className="h-3.5 w-1 shrink-0 rounded-full bg-secondary" />
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <h2 className="truncate text-base font-semibold leading-snug tracking-[-0.015em] text-foreground">
+              {windowInfo ? `Predict Over ${windowInfo.over}` : "Over Predictions"}
+            </h2>
+            {windowInfo && (
+              <span className="shrink-0 text-xs font-medium text-foreground-subtle">
+                Inn {windowInfo.innings}
+              </span>
+            )}
+          </div>
         </div>
 
         <span
           className={cn(
-            "shrink-0 font-mono text-[11px] font-semibold tabular-nums",
+            "shrink-0 text-[11.5px] font-semibold tabular-nums",
             effectiveStatus === "open"
               ? "text-lime"
               : effectiveStatus === "submitted"
@@ -259,7 +262,7 @@ export function PredictionPanel({
             </div>
 
             {/* Single-line plain-English scoring legend */}
-            <p className="text-center font-mono text-[10.5px] font-medium text-foreground-subtle tabular-nums">
+            <p className="text-center text-[11px] font-medium text-foreground-subtle tabular-nums">
               Exact: +10 pts · Next bucket: +3 pts · Miss: 0 pts
             </p>
 
@@ -316,7 +319,7 @@ export function PredictionPanel({
             ) : effectiveStatus === "locked" ? (
               <div className="flex items-center justify-center gap-1.5 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-foreground-muted">
                 <IconLock size={13} className="shrink-0 text-stale" />
-                <span>Over {windowInfo.over} started — locked</span>
+                <span>Over {windowInfo.over} started (locked)</span>
               </div>
             ) : (
               <div className="flex items-center justify-center gap-1.5 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-foreground-muted">

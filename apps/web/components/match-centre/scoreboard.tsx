@@ -102,18 +102,18 @@ export function Scoreboard({
               )}
             </div>
 
-            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 tabular-nums">
               <span
                 aria-label={`${innings.battingTeam.name} score ${innings.score.runs} for ${innings.score.wickets}`}
-                className="font-mono text-5xl font-black leading-none tracking-tight text-foreground sm:text-[56px]"
+                className="score-display text-[56px] font-bold leading-[0.95] text-foreground sm:text-[66px]"
               >
                 {innings.score.runs}
-                <span className="text-4xl font-normal text-foreground-subtle sm:text-5xl">
+                <span className="mx-0.5 text-[42px] font-semibold text-foreground-subtle sm:text-[50px]">
                   /
                 </span>
                 {innings.score.wickets}
               </span>
-              <span className="font-mono text-base font-medium text-foreground-muted sm:text-lg">
+              <span className="text-[15px] font-medium text-foreground-muted tabular-nums sm:text-base">
                 ({innings.score.overs} ov)
               </span>
             </div>
@@ -179,7 +179,8 @@ export function Scoreboard({
           {/* Right Status Callout: Result / Break / Live Chase Equation */}
           {match.status === "completed" && (
             <div className="border-t border-foreground/[0.08] pt-3 lg:min-w-[260px] lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-live">
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-live">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-live" />
                 Result
               </p>
               <p className="mt-1 text-base font-bold text-foreground">
@@ -195,7 +196,8 @@ export function Scoreboard({
 
           {match.status === "innings_break" && (
             <div className="border-t border-foreground/[0.08] pt-3 lg:min-w-[260px] lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-six">
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-six">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-six" />
                 Innings Break
               </p>
               <p className="mt-1 text-sm font-bold text-foreground tabular-nums">
@@ -209,7 +211,8 @@ export function Scoreboard({
           {isLiveChase && (
             <div className="border-t border-foreground/[0.08] pt-3 lg:min-w-[280px] lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
               <div className="flex items-center justify-between gap-3 text-[11px] tabular-nums">
-                <span className="font-bold uppercase tracking-widest text-lime">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-lime">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-lime" />
                   Equation
                 </span>
                 <span className="font-mono text-foreground-subtle">
@@ -257,7 +260,7 @@ export function Scoreboard({
       {/* Crease Strip — flat hairline row directly on pastel sky */}
       {innings.innings === match.currentInnings &&
         (striker || nonStriker || bowler) && (
-          <div className="grid divide-y divide-foreground/[0.08] border-t border-foreground/[0.08] bg-foreground/[0.025] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="grid divide-y divide-hairline border-t border-hairline bg-foreground/[0.025] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             {striker && (
               <div className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs tabular-nums">
                 <div className="flex min-w-0 items-center gap-2">
@@ -347,7 +350,7 @@ export function Scoreboard({
 
       {/* Expands seamlessly inside the same live match card on mobile */}
       {scorecardExpanded && (
-        <div className="border-t border-foreground/[0.08] lg:hidden">
+        <div className="border-t border-hairline lg:hidden">
           <PlayerStats
             innings={innings}
             viewState={viewState}

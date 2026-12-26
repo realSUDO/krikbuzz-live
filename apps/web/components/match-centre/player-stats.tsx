@@ -44,11 +44,15 @@ export function PlayerStats({
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-foreground/[0.08] px-4 py-2.5">
       <div className="flex items-center gap-2">
         {embedded ? (
-          <h3 className="text-xs font-bold uppercase tracking-wider text-foreground-muted">
+          <h3 className="inline-flex items-center gap-2 text-[13px] font-bold tracking-tight text-foreground">
+            <span aria-hidden="true" className="h-3 w-1 rounded-full bg-boundary" />
             Scorecard
           </h3>
         ) : (
-          <CardTitle>{innings.battingTeam.name} Scorecard</CardTitle>
+          <div className="flex items-center gap-2">
+            <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-boundary" />
+            <CardTitle>{innings.battingTeam.name} Scorecard</CardTitle>
+          </div>
         )}
         <span className="font-mono text-[11px] font-bold text-foreground-muted tabular-nums">
           {innings.score.runs}/{innings.score.wickets} ({innings.score.overs})

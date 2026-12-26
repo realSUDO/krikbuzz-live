@@ -88,6 +88,7 @@ export function BallTimeline({
     <Card tone="sky" className="overflow-hidden">
       <CardHeader className="flex-wrap gap-2.5">
         <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-lime" />
           <CardTitle>Ball-by-Ball Commentary</CardTitle>
           <span className="font-mono text-[11px] font-medium text-foreground-subtle tabular-nums">
             {balls.length}
@@ -160,7 +161,7 @@ export function BallTimeline({
       {viewState === "ready" && filtered.length > 0 && (
         <ol
           aria-label="Ball by ball delivery timeline"
-          className="divide-y divide-foreground/[0.07]"
+          className="divide-y divide-hairline"
         >
           {filtered.map((ball, index) => {
             const prevBall = filtered[index - 1];
@@ -174,9 +175,9 @@ export function BallTimeline({
             return (
               <li key={ball.seq}>
                 {showOverBanner && overSummary && (
-                  <div
+                    <div
                     className={cn(
-                      "flex flex-wrap items-center justify-between gap-2 border-y border-foreground/[0.08] px-4 py-2 text-[11px] tabular-nums",
+                      "flex flex-wrap items-center justify-between gap-2 border-y border-hairline px-4 py-2 text-[11px] tabular-nums",
                       index === 0 ? "border-t-0" : "",
                       overSummary.isComplete
                         ? "bg-foreground/[0.04]"
@@ -186,7 +187,7 @@ export function BallTimeline({
                     <div className="flex items-center gap-2">
                       <span
                         className={cn(
-                          "font-mono text-[11px] font-bold uppercase tracking-wider",
+                          "text-[11px] font-bold uppercase tracking-[0.06em]",
                           overSummary.isComplete ? "text-foreground" : "text-lime"
                         )}
                       >

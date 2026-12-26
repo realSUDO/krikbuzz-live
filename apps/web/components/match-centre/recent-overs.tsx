@@ -25,7 +25,10 @@ export function RecentOvers({
   return (
     <Card tone="sky">
       <CardHeader className={cn(compact ? "px-3.5 py-2.5" : undefined)}>
-        <CardTitle>Recent Overs</CardTitle>
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-lime" />
+          <CardTitle>Recent Overs</CardTitle>
+        </div>
         <span className="font-mono text-[11px] font-medium text-foreground-subtle tabular-nums">
           {overs.length > 0
             ? `Overs ${overs[0].over}–${overs[overs.length - 1].over}`

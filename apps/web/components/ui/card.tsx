@@ -44,7 +44,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-3 border-b border-foreground/[0.08] px-4 py-3",
+        "flex items-center justify-between gap-3 border-b border-hairline px-4 py-3",
         className
       )}
       {...props}
@@ -59,7 +59,7 @@ export function CardTitle({
   return (
     <h2
       className={cn(
-        "text-[13px] font-bold tracking-tight text-foreground",
+        "text-base font-semibold leading-snug tracking-[-0.015em] text-foreground",
         className
       )}
       {...props}

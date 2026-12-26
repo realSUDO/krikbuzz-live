@@ -54,8 +54,8 @@ export function MatchHeader({
       {/* Title + Innings Switcher */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            {match.title}
+          <h1 className="font-display text-[28px] font-bold leading-none tracking-[0.005em] text-foreground sm:text-[34px]">
+            {match.title.replace(/\s*—\s*/g, " · ")}
           </h1>
           {(match.venue || match.toss) && (
             <p className="mt-0.5 text-xs text-foreground-muted">
