@@ -2,10 +2,20 @@ import type http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { RealtimeEvent } from '@krikbuzz/shared';
 import type { AuthService } from '../auth/service.js';
+import { resolveCorsOrigin } from '../http/cors.js';
 import type { MatchRepository } from '../services/match-repository.js';
 import { getMatchChannel, type EventBus } from './pubsub.js';
 
 export const WS_AUTH_PROTOCOL = 'krikbuzz-auth';
+export const DEFAULT_WS_MAX_PAYLOAD_BYTES = 16 * 1024;
+export const DEFAULT_WS_MAX_CONNECTIONS = 500;
+
+export type RealtimeHubOptions = {
+  corsOrigin?: string;
+  isProduction?: boolean;
+  maxPayloadBytes?: number;
+  maxConnections?: number;
+};
 
 export type ViewerHooks = {
   onViewerConnect?: (matchId: string, activeCount: number) => void;
@@ -47,12 +57,38 @@ export class RealtimeHub {
     private readonly hooks: ViewerHooks = {},
     private readonly heartbeatIntervalMs = 25_000,
     private readonly authService: Pick<AuthService, 'validateBearerToken'> | null = null,
+    options: RealtimeHubOptions = {},
   ) {
+    const maxPayload = options.maxPayloadBytes ?? DEFAULT_WS_MAX_PAYLOAD_BYTES;
+    const maxConnections = options.maxConnections ?? DEFAULT_WS_MAX_CONNECTIONS;
+    const isProduction = options.isProduction ?? process.env.NODE_ENV === 'production';
+
     this.wss = new WebSocketServer({
       server,
       path: '/ws',
+      maxPayload,
       handleProtocols: (protocols) =>
         protocols.has(WS_AUTH_PROTOCOL) ? WS_AUTH_PROTOCOL : false,
+      verifyClient: (info, callback) => {
+        if (this.wss.clients.size >= maxConnections) {
+          callback(false, 503, 'Too many WebSocket connections');
+          return;
+        }
+        const origin = info.origin;
+        // Allow non-browser / evaluator clients that omit Origin header
+        if (origin && isProduction) {
+          const { allowOrigin } = resolveCorsOrigin(
+            origin,
+            options.corsOrigin,
+            true,
+          );
+          if (!allowOrigin) {
+            callback(false, 403, 'Origin not allowed');
+            return;
+          }
+        }
+        callback(true);
+      },
     });
 
     this.wss.on('connection', (socket, req) => {
@@ -161,22 +197,45 @@ export class RealtimeHub {
     }
 
     // Track non-admin fan viewer & notify AUTO simulation controller
+    let countedAsViewer = false;
     if (!isAdminViewer) {
+      countedAsViewer = true;
       const viewerCount = this.addViewer(matchId, socket);
       this.hooks.onViewerConnect?.(matchId, viewerCount);
     }
 
     // ── Ordered Replay Protocol (zero gaps, zero duplicates) ──────────
-    // 1. Subscribe to live channel BEFORE querying PostgreSQL.
-    // 2. Buffer any live events that arrive while replay query is in flight.
-    // 3. Query DB for all deliveries with seq > since in ascending order.
-    // 4. Send replay rows, tracking lastSentSeq.
-    // 5. Drain buffer ordered & deduped by seq > lastSentSeq.
-    // 6. Switch to LIVE forwarding.
+    // 1. Register close/error cleanup BEFORE awaiting subscribe() so early
+    //    disconnects never leak subscribers or leave phantom activeViewers.
+    // 2. Subscribe to live channel BEFORE querying PostgreSQL.
+    // 3. Buffer any live events that arrive while replay query is in flight.
+    // 4. Query DB for all deliveries with seq > since in ascending order.
+    // 5. Send replay rows, tracking lastSentSeq.
+    // 6. Drain buffer ordered & deduped by seq > lastSentSeq.
+    // 7. Switch to LIVE forwarding.
     let replaying = true;
     let lastSentSeq = since;
     const buffer: RealtimeEvent[] = [];
     let closed = false;
+    let unsubscribeFn: (() => Promise<void>) | null = null;
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      const unsub = unsubscribeFn;
+      unsubscribeFn = null;
+      if (unsub) {
+        void unsub();
+      }
+      if (countedAsViewer) {
+        countedAsViewer = false;
+        const remaining = this.removeViewer(matchId, socket);
+        this.hooks.onViewerDisconnect?.(matchId, remaining);
+      }
+    };
+
+    socket.once('close', cleanup);
+    socket.once('error', cleanup);
 
     const deliverLiveEvent = (event: RealtimeEvent) => {
       if (closed || socket.readyState !== WebSocket.OPEN) return;
@@ -199,18 +258,12 @@ export class RealtimeHub {
       },
     );
 
-    const cleanup = () => {
-      if (closed) return;
-      closed = true;
+    if (closed || socket.readyState !== WebSocket.OPEN) {
       void unsubscribe();
-      if (!socket.isAdminViewer) {
-        const remaining = this.removeViewer(matchId, socket);
-        this.hooks.onViewerDisconnect?.(matchId, remaining);
-      }
-    };
-
-    socket.once('close', cleanup);
-    socket.once('error', cleanup);
+      cleanup();
+      return;
+    }
+    unsubscribeFn = unsubscribe;
 
     try {
       const missed = await this.repo.getBallsSince(matchId, since);

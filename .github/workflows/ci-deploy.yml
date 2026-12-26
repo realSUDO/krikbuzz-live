@@ -137,9 +137,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint web (if changed)
+      - name: Lint & build web (if changed)
         if: needs.changes.outputs.web == 'true'
-        run: pnpm --filter @krikbuzz/web lint
+        run: pnpm --filter @krikbuzz/web lint && pnpm --filter @krikbuzz/web build
+        env:
+          NEXT_PUBLIC_API_URL: same-origin
+          NEXT_PUBLIC_WS_URL: same-origin
+          GIT_SHA: ${{ github.sha }}
 
       - name: Lint & typecheck api (if changed)
         if: needs.changes.outputs.api == 'true'

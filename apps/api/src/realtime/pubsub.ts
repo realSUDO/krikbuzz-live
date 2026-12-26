@@ -62,7 +62,11 @@ export class InMemoryEventBus implements EventBus {
 
 // ── Minimal native RESP2 parser & client for Valkey 8 Pub/Sub ──────────
 
-type RespValue = string | number | null | RespValue[];
+class RespError {
+  constructor(readonly message: string) {}
+}
+
+type RespValue = string | number | null | RespError | RespValue[];
 
 function encodeRespCommand(...args: string[]): string {
   let out = `*${args.length}\r\n`;
@@ -103,10 +107,16 @@ class RespParser {
     if (offset >= this.buffer.length) return null;
     const prefix = String.fromCharCode(this.buffer[offset]!);
 
-    if (prefix === '+' || prefix === '-') {
+    if (prefix === '+') {
       const line = this.readLine(offset + 1);
       if (!line) return null;
       return { value: line.line, nextOffset: line.nextOffset };
+    }
+
+    if (prefix === '-') {
+      const line = this.readLine(offset + 1);
+      if (!line) return null;
+      return { value: new RespError(line.line), nextOffset: line.nextOffset };
     }
 
     if (prefix === ':') {
@@ -178,7 +188,9 @@ export class ValkeyEventBus implements EventBus {
   private pubConnected = false;
   private subConnected = false;
   private closed = false;
+  private reconnectAttempts = 0;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private pingTimer: NodeJS.Timeout | null = null;
 
   constructor(url: string) {
     this.cfg = parseValkeyUrl(url);
@@ -197,7 +209,23 @@ export class ValkeyEventBus implements EventBus {
       return false;
     }
 
+    this.reconnectAttempts = 0;
+    this.startPingLoop();
     return true;
+  }
+
+  private startPingLoop(): void {
+    if (this.pingTimer || this.closed) return;
+    this.pingTimer = setInterval(() => {
+      if (this.pubConnected && this.pubSocket) {
+        try {
+          this.pubSocket.write(encodeRespCommand('PING'));
+        } catch (err) {
+          console.error('Valkey PING failed:', err instanceof Error ? err.message : err);
+        }
+      }
+    }, 30_000);
+    this.pingTimer.unref();
   }
 
   isConnected(): boolean {
@@ -207,10 +235,26 @@ export class ValkeyEventBus implements EventBus {
   private openConnection(role: 'pub' | 'sub'): Promise<boolean> {
     return new Promise((resolve) => {
       let settled = false;
+      let awaitingAuth = false;
       const done = (ok: boolean) => {
         if (settled) return;
         settled = true;
         resolve(ok);
+      };
+
+      const finishHandshake = () => {
+        socket.setTimeout(0);
+        if (role === 'pub') {
+          this.pubSocket = socket;
+          this.pubConnected = true;
+        } else {
+          this.subSocket = socket;
+          this.subConnected = true;
+          for (const channel of this.listeners.keys()) {
+            socket.write(encodeRespCommand('SUBSCRIBE', channel));
+          }
+        }
+        done(true);
       };
 
       const socket = this.cfg.tls
@@ -223,8 +267,8 @@ export class ValkeyEventBus implements EventBus {
       const parser = new RespParser();
 
       socket.once('connect', () => {
-        socket.setTimeout(0);
         if (this.cfg.password) {
+          awaitingAuth = true;
           if (this.cfg.username) {
             socket.write(
               encodeRespCommand('AUTH', this.cfg.username, this.cfg.password),
@@ -232,26 +276,32 @@ export class ValkeyEventBus implements EventBus {
           } else {
             socket.write(encodeRespCommand('AUTH', this.cfg.password));
           }
+          return;
         }
-
-        if (role === 'pub') {
-          this.pubSocket = socket;
-          this.pubConnected = true;
-        } else {
-          this.subSocket = socket;
-          this.subConnected = true;
-          for (const channel of this.listeners.keys()) {
-            socket.write(encodeRespCommand('SUBSCRIBE', channel));
-          }
-        }
-
-        done(true);
+        finishHandshake();
       });
 
       socket.on('data', (chunk) => {
-        if (role !== 'sub') return;
         const frames = parser.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
         for (const frame of frames) {
+          if (awaitingAuth) {
+            awaitingAuth = false;
+            if (frame instanceof RespError) {
+              console.error(`Valkey ${role} AUTH rejected: ${frame.message}`);
+              socket.destroy();
+              done(false);
+              return;
+            }
+            finishHandshake();
+            continue;
+          }
+
+          if (frame instanceof RespError) {
+            console.error(`Valkey ${role} error response: ${frame.message}`);
+            continue;
+          }
+
+          if (role !== 'sub') continue;
           if (
             Array.isArray(frame) &&
             frame[0] === 'message' &&
@@ -278,7 +328,8 @@ export class ValkeyEventBus implements EventBus {
         done(false);
       });
 
-      socket.on('error', () => {
+      socket.on('error', (err) => {
+        console.error(`Valkey ${role} socket error:`, err.message);
         done(false);
       });
 
@@ -300,10 +351,13 @@ export class ValkeyEventBus implements EventBus {
 
   private scheduleReconnect(): void {
     if (this.closed || this.reconnectTimer) return;
+    const baseDelay = Math.min(30_000, 1_000 * 2 ** Math.min(this.reconnectAttempts, 5));
+    const jitter = Math.floor(Math.random() * 500);
+    this.reconnectAttempts += 1;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       void this.connect();
-    }, 5_000);
+    }, baseDelay + jitter);
     this.reconnectTimer.unref();
   }
 
@@ -354,6 +408,10 @@ export class ValkeyEventBus implements EventBus {
 
   async close(): Promise<void> {
     this.closed = true;
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

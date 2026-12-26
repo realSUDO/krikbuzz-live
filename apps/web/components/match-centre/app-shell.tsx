@@ -9,23 +9,15 @@ import {
   IconSparkles,
   IconTrophy,
   IconUser,
-  IconVolume,
-  IconVolumeOff,
 } from "@/components/ui/icons";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { TeamFlag } from "@/components/ui/team-flag";
 import { ConnectionBadge } from "@/components/match-centre/connection-status";
 import { PlayerStats } from "@/components/match-centre/player-stats";
 import { AnimatePresence, motion } from "framer-motion";
 import { ProfileMenu } from "@/components/match-centre/profile-menu";
 import { StretchPill } from "@/components/ui/stretch-pill";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { SPRING_PILL } from "@/lib/motion";
-import {
-  isSoundMuted,
-  subscribeSoundMuted,
-  toggleSoundMuted,
-} from "@/lib/sound";
 import type {
   ConnectionState,
   DesktopNavTab,
@@ -113,18 +105,10 @@ export function TopNav({
   onSignOut: () => void;
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
-  const [soundMuted, setSoundMuted] = useState<boolean>(false);
   const desktopNavRef = useRef<HTMLElement | null>(null);
   // Show connection status in TopNav only when degraded (avoids duplicate LIVE badge)
   const showConnectionBadge = connectionState !== "live";
   void matchStatus;
-
-  useEffect(() => {
-    queueMicrotask(() => {
-      setSoundMuted(isSoundMuted());
-    });
-    return subscribeSoundMuted(setSoundMuted);
-  }, []);
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur-md">
@@ -179,22 +163,6 @@ export function TopNav({
             <ConnectionBadge state={connectionState} compact />
           )}
 
-          {!currentUser && (
-            <>
-              <button
-                type="button"
-                onClick={() => setSoundMuted(toggleSoundMuted())}
-                aria-label={soundMuted ? "Unmute sound effects" : "Mute sound effects"}
-                aria-pressed={!soundMuted}
-                title={soundMuted ? "Unmute sounds" : "Mute sounds"}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-foreground-muted transition-colors hover:border-border-strong hover:text-foreground"
-              >
-                {soundMuted ? <IconVolumeOff size={14} /> : <IconVolume size={14} />}
-              </button>
-              <ThemeToggle />
-            </>
-          )}
-
           {currentUser ? (
             <button
               type="button"
@@ -217,27 +185,28 @@ export function TopNav({
           ) : (
             <button
               type="button"
-              onClick={onOpenAuth}
-              aria-label="Sign in"
-              className="flex h-8 items-center gap-1.5 rounded-full bg-lime px-3 text-xs font-semibold text-lime-foreground transition-colors hover:bg-lime-hover"
+              data-profile-trigger
+              onClick={() => setProfileOpen((prev) => !prev)}
+              aria-expanded={profileOpen}
+              aria-label="Open menu"
+              className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 text-xs font-semibold text-foreground transition-colors hover:border-border-strong hover:bg-surface-elevated"
             >
-              <IconUser size={13} />
-              <span className="hidden sm:inline">Sign in</span>
+              <IconUser size={14} className="text-foreground-muted" />
+              <span className="hidden sm:inline">Menu</span>
             </button>
           )}
         </div>
       </div>
 
-      {currentUser && (
-        <ProfileMenu
-          user={currentUser}
-          authToken={authToken}
-          open={profileOpen}
-          onClose={() => setProfileOpen(false)}
-          onUserUpdated={(updated) => onUserUpdated?.(updated)}
-          onSignOut={onSignOut}
-        />
-      )}
+      <ProfileMenu
+        user={currentUser}
+        authToken={authToken}
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        onUserUpdated={(updated) => onUserUpdated?.(updated)}
+        onOpenAuth={onOpenAuth}
+        onSignOut={onSignOut}
+      />
     </header>
   );
 }

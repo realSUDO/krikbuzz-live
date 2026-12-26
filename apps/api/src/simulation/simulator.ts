@@ -201,10 +201,9 @@ export class SimulationManager {
       this.getActiveViewerCount(matchId),
     );
     if (existingDetail?.match.status === 'completed') {
-      const ctrl = await this.repo.releaseLease(matchId, this.ownerId, {
-        force: true,
-      });
-      const effectiveMode = options.mode ?? ctrl?.mode;
+      const ctrl = await this.repo.releaseLease(matchId, this.ownerId);
+      const currentCtrl = ctrl ?? (await this.repo.getSimulationControl(matchId));
+      const effectiveMode = options.mode ?? currentCtrl?.mode;
       if (
         this.autoResetDelayMs > 0 &&
         this.repo.resetMatch &&
@@ -213,14 +212,14 @@ export class SimulationManager {
       ) {
         this.scheduleAutoReset(matchId);
       }
-      if (ctrl && options.mode) {
+      if (currentCtrl && options.mode) {
         const updated = await this.repo.updateSimulationSettings(matchId, {
           mode: options.mode,
           intervalMs: options.intervalMs,
         });
         if (updated) return this.toStatus(updated, existingDetail.match.lastSeq);
       }
-      if (ctrl) return this.toStatus(ctrl, existingDetail.match.lastSeq);
+      if (currentCtrl) return this.toStatus(currentCtrl, existingDetail.match.lastSeq);
     }
 
     this.clearAutoReset(matchId);

@@ -43,6 +43,7 @@ export type CreateAppOptions = {
   moderation?: ModerationService;
   rateLimiter?: SlidingWindowRateLimiter;
   askRateLimiter?: SlidingWindowRateLimiter;
+  authRateLimiter?: SlidingWindowRateLimiter;
   requireAdmin?: RequestHandler;
   simulator?: SimulationManager;
   valkeyConfigured?: boolean;
@@ -62,11 +63,14 @@ export function createAppServer(options: CreateAppOptions): AppContext {
     moderation = new PassThroughModerationService(),
     rateLimiter = new SlidingWindowRateLimiter(5, 10_000),
     askRateLimiter = new SlidingWindowRateLimiter(5, 60_000),
+    authRateLimiter = new SlidingWindowRateLimiter(20, 60_000),
     valkeyConfigured = Boolean(process.env.VALKEY_URL),
   } = options;
 
   const app = express();
-  app.use(express.json());
+  // Trust single reverse-proxy hop (Caddy) so req.ip reflects client IP
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '64kb' }));
   app.use(
     (
       err: unknown,
@@ -129,11 +133,11 @@ export function createAppServer(options: CreateAppOptions): AppContext {
         : 'disconnected';
 
     const payload: HealthResponse = {
-      status: 'ok',
+      status: database === 'disconnected' ? 'degraded' : 'ok',
       database,
       valkey,
     };
-    res.json(payload);
+    res.status(database === 'disconnected' ? 503 : 200).json(payload);
   });
 
   const authMiddleware = authService
@@ -147,6 +151,7 @@ export function createAppServer(options: CreateAppOptions): AppContext {
       createAuthRouter({
         authService,
         requireAuth: authMiddleware.requireAuth,
+        authRateLimiter,
       }),
     );
   }
@@ -195,6 +200,10 @@ export function createAppServer(options: CreateAppOptions): AppContext {
       },
       25_000,
       authService,
+      {
+        corsOrigin,
+        isProduction,
+      },
     );
 
     app.use(
@@ -233,6 +242,26 @@ export function createAppServer(options: CreateAppOptions): AppContext {
       });
     });
   }
+
+  // Final JSON error handler so unexpected errors never leak HTML stack traces
+  app.use(
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      if (res.headersSent) {
+        next(err);
+        return;
+      }
+      console.error('Unhandled API error:', err);
+      res.status(500).json({
+        error: 'Internal server error',
+        code: 'INTERNAL_ERROR',
+      });
+    },
+  );
 
   return {
     app,

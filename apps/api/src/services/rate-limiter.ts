@@ -10,14 +10,32 @@ export type RateLimitResult = {
  */
 export class SlidingWindowRateLimiter {
   private readonly hits = new Map<string, number[]>();
+  private opsSincePrune = 0;
 
   constructor(
     private readonly maxRequests = 5,
     private readonly windowMs = 10_000,
   ) {}
 
+  private pruneExpired(cutoff: number): void {
+    for (const [key, timestamps] of this.hits) {
+      const fresh = timestamps.filter((ts) => ts > cutoff);
+      if (fresh.length === 0) {
+        this.hits.delete(key);
+      } else if (fresh.length !== timestamps.length) {
+        this.hits.set(key, fresh);
+      }
+    }
+  }
+
   consume(key: string, nowMs: number = Date.now()): RateLimitResult {
     const cutoff = nowMs - this.windowMs;
+    this.opsSincePrune += 1;
+    if (this.hits.size > 500 && this.opsSincePrune >= 100) {
+      this.opsSincePrune = 0;
+      this.pruneExpired(cutoff);
+    }
+
     const recent = (this.hits.get(key) ?? []).filter((ts) => ts > cutoff);
 
     if (recent.length >= this.maxRequests) {

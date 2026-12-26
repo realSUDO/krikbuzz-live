@@ -229,6 +229,15 @@ export function createMatchRouter(options: MatchRouterOptions): Router {
 
   if (requireAdmin) {
     router.post('/matches/:id/simulate', requireAdmin, simulateHandler);
+  } else if (process.env.NODE_ENV === 'production') {
+    router.post('/matches/:id/simulate', (_req, res) => {
+      sendError(
+        res,
+        503,
+        'Simulation admin authentication is not configured',
+        'ADMIN_AUTH_UNCONFIGURED',
+      );
+    });
   } else {
     router.post('/matches/:id/simulate', simulateHandler);
   }

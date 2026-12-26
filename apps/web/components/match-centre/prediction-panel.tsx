@@ -208,8 +208,16 @@ export function PredictionPanel({
       ? (submittedBucket ?? "")
       : selectedBucket;
 
+  const showSignedOutLock =
+    !currentUser && viewState === "ready" && !isOffline;
+
   return (
-    <Card tone="peach" className="overflow-hidden">
+    <Card tone="peach" className="relative overflow-hidden">
+      <div
+        aria-hidden={showSignedOutLock ? true : undefined}
+        inert={showSignedOutLock || undefined}
+        className={cn(showSignedOutLock && "pointer-events-none select-none")}
+      >
       {/* Clean editorial header: pure typography + lock countdown pill */}
       <div
         className={cn(
@@ -534,6 +542,47 @@ export function PredictionPanel({
               </span>
             </div>
           )}
+        </div>
+      )}
+      </div>
+
+      {showSignedOutLock && (
+        <div
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3.5 overflow-hidden p-5 backdrop-blur-[2px]"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at center, rgba(0,0,0,0.30) 0%, rgba(0,0,0,0.58) 65%, rgba(0,0,0,0.78) 100%)",
+          }}
+        >
+          {/* Subtle SVG film grain noise layer */}
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.18] mix-blend-overlay"
+          >
+            <filter id="pred-lock-noise">
+              <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.82"
+                numOctaves="3"
+                stitchTiles="stitch"
+              />
+            </filter>
+            <rect width="100%" height="100%" filter="url(#pred-lock-noise)" />
+          </svg>
+
+          <span
+            aria-hidden="true"
+            className="relative z-10 flex h-12 w-12 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/25"
+          >
+            <IconLock size={22} />
+          </span>
+          <button
+            type="button"
+            onClick={onRequestSignIn}
+            className="relative z-10 rounded-full bg-white px-5 py-2.5 text-[13px] font-bold text-neutral-900 shadow-lg transition-transform hover:bg-white/95 active:scale-[0.97]"
+          >
+            Sign in to play
+          </button>
         </div>
       )}
     </Card>

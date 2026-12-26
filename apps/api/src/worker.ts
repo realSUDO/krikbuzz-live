@@ -47,8 +47,17 @@ async function main(): Promise<void> {
     if (stopped || polling) return;
     polling = true;
     try {
-      const pending = await aiRepo.getPendingCommentaryDeliveries(pollLimit);
       const now = Date.now();
+      const exhaustedIds: string[] = [];
+      for (const [id, state] of attempts) {
+        if (state.count >= maxEnqueuesPerDelivery || now < state.nextEligibleAt) {
+          exhaustedIds.push(id);
+        }
+      }
+      const pending = await aiRepo.getPendingCommentaryDeliveries(
+        pollLimit,
+        exhaustedIds,
+      );
 
       for (const item of pending) {
         if (stopped) break;

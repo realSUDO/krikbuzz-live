@@ -63,7 +63,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
       className={`${inter.variable} ${barlowCondensed.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground selection:bg-lime-soft selection:text-lime">
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col bg-background text-foreground selection:bg-lime-soft selection:text-lime"
+      >
         <Script id="krikbuzz-theme-init" strategy="beforeInteractive">
           {THEME_INIT_SCRIPT}
         </Script>

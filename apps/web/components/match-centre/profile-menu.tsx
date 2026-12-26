@@ -68,35 +68,35 @@ export function ProfileMenu({
   open,
   onClose,
   onUserUpdated,
+  onOpenAuth,
   onSignOut,
 }: {
-  user: PublicUser;
+  user: PublicUser | null;
   authToken: string | null;
   open: boolean;
   onClose: () => void;
   onUserUpdated: (updated: PublicUser) => void;
+  onOpenAuth?: () => void;
   onSignOut: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [draftName, setDraftName] = useState(user.name);
+  const [draftName, setDraftName] = useState(user?.name ?? "");
   const [draftImage, setDraftImage] = useState<AvatarCode | null>(
-    () => normalizeAvatarCode(user.image ?? null) ?? null
+    () => normalizeAvatarCode(user?.image ?? null) ?? null
   );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<"light" | "dark">(() =>
-    getCurrentResolvedTheme()
-  );
-  const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
-  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
-    typeof window !== "undefined"
-      ? window.matchMedia("(min-width: 1024px)").matches
-      : false
-  );
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [muted, setMuted] = useState<boolean>(false);
+  const [isDesktop, setIsDesktop] = useState<boolean>(false);
   const mobilePanelRef = useRef<HTMLDivElement | null>(null);
   const desktopPanelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    queueMicrotask(() => {
+      setTheme(getCurrentResolvedTheme());
+      setMuted(isSoundMuted());
+    });
     return subscribeSoundMuted(setMuted);
   }, []);
 
@@ -146,6 +146,7 @@ export function ProfileMenu({
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
+    if (!user) return;
     const trimmed = draftName.trim();
     if (!trimmed) {
       setSaveError("Display name cannot be empty.");
@@ -184,6 +185,7 @@ export function ProfileMenu({
   }
 
   const isDark = theme === "dark";
+  const isEditing = Boolean(user) && editing;
 
   const menuBody = (
     <div className="flex h-full flex-col bg-surface">
@@ -192,13 +194,30 @@ export function ProfileMenu({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close profile menu"
+          aria-label="Close menu"
           className="absolute top-3.5 right-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-surface/75 text-foreground-muted transition-colors hover:bg-surface hover:text-foreground"
         >
           <IconX size={16} />
         </button>
 
-        {editing ? (
+        {!user ? (
+          <div className="flex items-center gap-3.5 pr-8">
+            <span
+              aria-hidden="true"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface text-lime ring-2 ring-surface shadow-sm"
+            >
+              <IconUser size={22} />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-bold leading-tight text-foreground">
+                Guest Fan
+              </p>
+              <p className="mt-0.5 text-[12px] text-foreground-muted">
+                Sign in to predict, chat &amp; ask AI
+              </p>
+            </div>
+          </div>
+        ) : isEditing ? (
           <div className="flex flex-col items-center gap-2 pt-1 text-center">
             <Avatar
               name={draftName || user.name}
@@ -233,7 +252,7 @@ export function ProfileMenu({
 
       {/* Main Content */}
       <div className="kb-scroll flex-1 overflow-y-auto px-4 py-4">
-        {editing ? (
+        {user && isEditing ? (
           <form onSubmit={(e) => void handleSaveProfile(e)} className="space-y-4">
             <div className="space-y-1.5">
               <label
@@ -356,39 +375,41 @@ export function ProfileMenu({
           </form>
         ) : (
           <div className="space-y-2.5">
-            {/* Edit Profile Card */}
-            <button
-              type="button"
-              onClick={() => {
-                setDraftName(user.name);
-                setDraftImage(normalizeAvatarCode(user.image ?? null) ?? null);
-                setSaveError(null);
-                setTheme(getCurrentResolvedTheme());
-                setEditing(true);
-              }}
-              className="group flex w-full items-center gap-3 rounded-2xl border border-pastel-periwinkle-border bg-pastel-periwinkle p-3.5 text-left transition-colors hover:border-border-strong"
-            >
-              <span
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-boundary shadow-xs"
+            {/* Edit Profile Card (signed-in only) */}
+            {user && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftName(user.name);
+                  setDraftImage(normalizeAvatarCode(user.image ?? null) ?? null);
+                  setSaveError(null);
+                  setTheme(getCurrentResolvedTheme());
+                  setEditing(true);
+                }}
+                className="group flex w-full items-center gap-3 rounded-2xl border border-pastel-periwinkle-border bg-pastel-periwinkle p-3.5 text-left transition-colors hover:border-border-strong"
               >
-                <IconUser size={16} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13.5px] font-semibold text-foreground">
-                  Edit Profile
-                </p>
-                <p className="text-[11.5px] text-foreground-muted">
-                  Change name &amp; avatar
-                </p>
-              </div>
-              <span
-                aria-hidden="true"
-                className="text-sm text-foreground-subtle transition-transform group-hover:translate-x-0.5"
-              >
-                →
-              </span>
-            </button>
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-boundary shadow-xs"
+                >
+                  <IconUser size={16} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-semibold text-foreground">
+                    Edit Profile
+                  </p>
+                  <p className="text-[11.5px] text-foreground-muted">
+                    Change name &amp; avatar
+                  </p>
+                </div>
+                <span
+                  aria-hidden="true"
+                  className="text-sm text-foreground-subtle transition-transform group-hover:translate-x-0.5"
+                >
+                  →
+                </span>
+              </button>
+            )}
 
             {/* Theme Switch Card */}
             <button
@@ -459,12 +480,27 @@ export function ProfileMenu({
                 <span className="h-5 w-5 rounded-full bg-surface shadow-xs" />
               </span>
             </button>
+
+            {/* Sign In Card (signed-out only) */}
+            {!user && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAuth?.();
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-lime px-4 py-3 text-[13.5px] font-bold text-lime-foreground shadow-xs transition-colors hover:bg-lime-hover"
+              >
+                <IconUser size={15} />
+                <span>Sign in</span>
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {/* Footer Sign Out */}
-      {!editing && (
+      {/* Footer Sign Out (signed-in only) */}
+      {user && !isEditing && (
         <div className="mt-auto border-t border-hairline px-4 py-3.5 safe-pb">
           <button
             type="button"

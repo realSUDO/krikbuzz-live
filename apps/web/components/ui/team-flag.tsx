@@ -1,3 +1,5 @@
+"use client";
+
 import { cn } from "@/lib/utils";
 
 export type TeamFlagSize = "xs" | "sm" | "md" | "lg";

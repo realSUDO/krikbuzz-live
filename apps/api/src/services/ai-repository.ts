@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, like, not, notInArray, sql } from 'drizzle-orm';
 import type {
   AdminMatchStatusResponse,
   AiJobKind,
@@ -62,7 +62,10 @@ export type FailAiJobInput = {
 
 export interface AiRepository {
   getCommentaryForDeliveries(deliveryIds: string[]): Promise<Map<string, string>>;
-  getPendingCommentaryDeliveries?(limit?: number): Promise<QueuedCommentaryDelivery[]>;
+  getPendingCommentaryDeliveries?(
+    limit?: number,
+    excludeDeliveryIds?: string[],
+  ): Promise<QueuedCommentaryDelivery[]>;
   saveCommentaryBatch(
     matchId: string,
     model: string,
@@ -147,8 +150,16 @@ export class PostgresAiRepository implements AiRepository {
 
   async getPendingCommentaryDeliveries(
     limit = 30,
+    excludeDeliveryIds: string[] = [],
   ): Promise<QueuedCommentaryDelivery[]> {
     const boundedLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
+    const conditions = [
+      isNull(aiCommentary.id),
+      not(like(deliveries.matchId, 'hist-%')),
+    ];
+    if (excludeDeliveryIds.length > 0) {
+      conditions.push(notInArray(deliveries.id, excludeDeliveryIds.slice(0, 500)));
+    }
     const rows = await this.db
       .select({
         delivery: deliveries,
@@ -157,8 +168,11 @@ export class PostgresAiRepository implements AiRepository {
       .from(deliveries)
       .innerJoin(innings, eq(deliveries.inningsId, innings.id))
       .leftJoin(aiCommentary, eq(aiCommentary.deliveryId, deliveries.id))
-      .where(isNull(aiCommentary.id))
-      .orderBy(asc(deliveries.seq))
+      .where(and(...conditions))
+      .orderBy(
+        sql`case when ${deliveries.matchId} = 'demo' then 0 else 1 end`,
+        asc(deliveries.seq),
+      )
       .limit(boundedLimit);
 
     if (rows.length === 0) return [];
@@ -393,7 +407,8 @@ export class PostgresAiRepository implements AiRepository {
       latestPerInningsRows.map((row) => [row.inningsId, toPersistedDelivery(row)]),
     );
 
-    const inningsFacts = inningsRows.slice(0, 2).map((innRow) => {
+    const inningsFacts = await Promise.all(
+      inningsRows.slice(0, 2).map(async (innRow) => {
       const battingPlayers = playerRecords.filter(
         (p) => p.teamCode === innRow.battingTeamCode,
       );
@@ -404,15 +419,24 @@ export class PostgresAiRepository implements AiRepository {
         (d) => d.inningsId === innRow.id,
       );
       const lastBall = latestByInnings.get(innRow.id);
-      const creaseBalls = lastBall
-        ? [...innWickets.filter((w) => w.seq !== lastBall.seq), lastBall]
-        : [];
+      const completed = innRow.status === 'completed';
+      let creaseBalls: PersistedDeliveryLike[] = [];
+      if (!completed && lastBall) {
+        // Replay exact delivery sequence in memory ONLY for the active innings
+        // so striker/non-striker/bowler labels are exact without sending full
+        // match history to the AI prompt (prompt remains strictly bounded).
+        const activeCreaseRows = await this.db
+          .select()
+          .from(deliveries)
+          .where(eq(deliveries.inningsId, innRow.id))
+          .orderBy(asc(deliveries.seq));
+        creaseBalls = activeCreaseRows.map(toPersistedDelivery);
+      }
       const crease = deriveActiveCrease(
         battingPlayers,
         bowlingPlayers,
         creaseBalls,
       );
-      const completed = innRow.status === 'completed';
       const score = buildScoreSnapshot(
         innRow.totalRuns,
         innRow.wickets,
@@ -547,7 +571,8 @@ export class PostgresAiRepository implements AiRepository {
         batters,
         bowlers,
       };
-    });
+      }),
+    );
 
     const recentDeliveries = [...recentRows].reverse().map((row) => ({
       seq: row.seq,
