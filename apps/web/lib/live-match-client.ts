@@ -291,7 +291,9 @@ export function mapMatchesToFeedCards(
             ? `Innings break · Target ${m.target}`
             : "Innings break"
           : m.status === "scheduled"
-            ? "Waiting for first delivery"
+            ? m.id.startsWith("queue-")
+              ? "Up next in queue"
+              : "Waiting for first delivery"
             : m.currentInnings === 2 && m.target && m.score
               ? `Target ${m.target} · Need ${Math.max(0, m.target - m.score.runs)}`
               : "Innings 1 in progress";

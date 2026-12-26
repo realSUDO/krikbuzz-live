@@ -1004,16 +1004,22 @@ export function generateDeliveryOutcome(
       w.wicket *= 1.25;
       w.four *= 0.85;
       w.six *= 0.72;
-    } else if (ballsFaced >= 25) {
-      w.dot *= 0.8;
-      w.four *= 1.18;
-      w.six *= 1.24;
-      w.wicket *= 0.86;
-    } else if (ballsFaced >= 11) {
-      w.dot *= 0.88;
+    } else if (ballsFaced >= 35) {
+      // Deep innings: still timing the ball well, but fatigue/slog risk creeps back up
+      w.dot *= 0.82;
       w.four *= 1.12;
-      w.six *= 1.14;
-      w.wicket *= 0.9;
+      w.six *= 1.2;
+      w.wicket *= 1.18;
+    } else if (ballsFaced >= 22) {
+      w.dot *= 0.84;
+      w.four *= 1.14;
+      w.six *= 1.18;
+      w.wicket *= 0.96;
+    } else if (ballsFaced >= 11) {
+      w.dot *= 0.89;
+      w.four *= 1.1;
+      w.six *= 1.12;
+      w.wicket *= 0.92;
     }
   }
 
@@ -1030,22 +1036,30 @@ export function generateDeliveryOutcome(
 
     if (rrr <= 6.5) {
       // Comfortable cruise — minimize silly wickets
-      w.one *= 1.16;
+      w.one *= 1.14;
       w.dot *= 1.08;
-      w.six *= 0.76;
-      w.wicket *= 0.72;
+      w.six *= 0.72;
+      w.wicket *= 0.78;
     } else if (rrr >= 12.5) {
-      // Desperate hitting — high ceiling, high collapse risk
-      w.six *= 1.45;
-      w.four *= 1.22;
+      // Desperate hitting — high ceiling, steep collapse risk under scoreboard pressure
+      w.six *= 1.3;
+      w.four *= 1.13;
+      w.dot *= 1.04;
       w.one *= 0.78;
-      w.wicket *= 1.4;
+      w.wicket *= 1.44;
     } else if (rrr >= 9.5) {
-      // Elevated chase pressure
-      w.six *= 1.2;
-      w.four *= 1.12;
-      w.dot *= 0.9;
+      // Elevated chase pressure — harder to clear the rope cleanly
+      w.six *= 1.11;
+      w.four *= 1.06;
+      w.dot *= 1.02;
       w.wicket *= 1.18;
+    }
+
+    // Final-over nerves when a tight chase goes down to the last 6 balls
+    if (ballsLeft <= 6 && runsNeeded > 0 && runsNeeded <= 16) {
+      w.dot *= 1.12;
+      w.wicket *= 1.15;
+      w.two *= 1.1;
     }
   }
 
@@ -1130,15 +1144,15 @@ export function generateDeliveryOutcome(
 
       const wRoll = rng();
       const wicketType: WicketType =
-        wRoll < 0.48
+        wRoll < 0.64
           ? 'caught'
-          : wRoll < 0.68
+          : wRoll < 0.81
             ? 'bowled'
-            : wRoll < 0.8
+            : wRoll < 0.885
               ? 'lbw'
-              : wRoll < 0.9
+              : wRoll < 0.965
                 ? 'run_out'
-                : wRoll < 0.97
+                : wRoll < 0.996
                   ? 'stumped'
                   : 'hit_wicket';
 

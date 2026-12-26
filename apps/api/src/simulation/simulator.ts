@@ -259,14 +259,41 @@ export class SimulationManager {
   }
 
   async reset(matchId: string): Promise<SimulationStatus> {
-    if (!this.repo.resetMatch) {
+    if (!this.repo.rotateMatchQueue && !this.repo.resetMatch) {
       throw new Error('Match reset is not supported by this repository.');
     }
 
     this.clearAutoReset(matchId);
     this.stopLoop(matchId);
 
-    const updated = await this.repo.resetMatch(matchId);
+    const updated = this.repo.resetMatch
+      ? await this.repo.resetMatch(matchId)
+      : await this.repo.rotateMatchQueue!(matchId);
+    if (!updated) {
+      throw new MatchNotFoundError(matchId);
+    }
+
+    await this.eventBus.publish(getMatchChannel(matchId), {
+      type: 'match_status',
+      matchId,
+      status: 'scheduled',
+      currentInnings: 1,
+      target: null,
+      resultSummary: null,
+    });
+
+    return this.toStatus(updated, 0);
+  }
+
+  private async rotateToNextQueuedMatch(matchId: string): Promise<SimulationStatus> {
+    if (!this.repo.rotateMatchQueue) {
+      return this.reset(matchId);
+    }
+
+    this.clearAutoReset(matchId);
+    this.stopLoop(matchId);
+
+    const updated = await this.repo.rotateMatchQueue(matchId);
     if (!updated) {
       throw new MatchNotFoundError(matchId);
     }
@@ -291,7 +318,7 @@ export class SimulationManager {
   }
 
   private scheduleAutoReset(matchId: string): void {
-    if (this.autoResetDelayMs <= 0 || !this.repo.resetMatch) return;
+    if (this.autoResetDelayMs <= 0 || (!this.repo.rotateMatchQueue && !this.repo.resetMatch)) return;
     if (this.autoResetTimers.has(matchId)) return;
 
     const timer = setTimeout(() => {
@@ -306,14 +333,14 @@ export class SimulationManager {
           ) {
             return;
           }
-          await this.reset(matchId);
+          await this.rotateToNextQueuedMatch(matchId);
           await this.start(matchId, {
             mode: ctrl.mode,
             intervalMs: ctrl.intervalMs,
           });
         } catch (err) {
           if (!(err instanceof LeaseConflictError)) {
-            console.error(`Auto-reset failed for ${matchId}:`, err);
+            console.error(`Auto-rotation failed for ${matchId}:`, err);
           }
         }
       })();

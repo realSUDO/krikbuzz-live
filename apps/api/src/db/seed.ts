@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { PlayerRole, SimulationMode } from '@krikbuzz/shared';
 import { ensureSeededAdminUser } from '../auth/service.js';
+import { buildMatchRowsForFixture, MATCH_FIXTURE_POOL } from './fixtures.js';
 import { closeDatabasePool, db } from './index.js';
 import {
   innings,
@@ -150,6 +151,27 @@ export async function seedDemoMatch(): Promise<void> {
         tossSummary: DEMO_MATCH.tossSummary,
       })
       .where(and(eq(matches.id, DEMO_MATCH_ID), isNull(matches.series)));
+
+    // Seed two real upcoming queued matches (queue-1, queue-2) idempotently
+    const queuedSpecs = [
+      { id: 'queue-1', fixture: MATCH_FIXTURE_POOL[1]! },
+      { id: 'queue-2', fixture: MATCH_FIXTURE_POOL[2]! },
+    ];
+    for (const q of queuedSpecs) {
+      const rows = buildMatchRowsForFixture(q.id, q.fixture);
+      await tx
+        .insert(matches)
+        .values(rows.match)
+        .onConflictDoNothing({ target: matches.id });
+      await tx
+        .insert(innings)
+        .values(rows.innings)
+        .onConflictDoNothing({ target: innings.id });
+      await tx
+        .insert(players)
+        .values(rows.players)
+        .onConflictDoNothing({ target: players.id });
+    }
 
     await tx
       .insert(innings)

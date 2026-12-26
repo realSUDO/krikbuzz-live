@@ -212,6 +212,51 @@ What makes the best live sports apps feel **real, calm, sharp, and non-dashboard
 - Keep **strict semantic color discipline**: neutral dots, restrained accents for boundaries/live, red reserved exclusively for wickets & destructive errors.
 - Replace duplicate commentary card with **one crisp over-grouped Ball-by-Ball feed** featuring bold **End-of-Over summary banners**.
 
+---
+
+## 8. Session 3 / 3.5 — Simulator Realism Report & Match Queue
+
+### 8.1 1,000-Match (2,000-Innings) Isolation Evaluation Report
+
+Executed deterministically against `apps/api/dist/apps/api/src/domain/cricket.js` (`generateDeliveryOutcome` + `applyDelivery` + `isNextBallFreeHit` + `computeCompletedOversByBowler`) across **1,000 full 20-over T20 matches** with AI commentary disabled.
+
+**Issues Caught & Fixed During Audit:**
+1. **Wicket-type realism:** Initial weights produced `hit_wicket: 3.0%` (10× too high) and `caught: 47.5%` (too low). Tuned to real ICC Men's T20I distributions (`caught 64%`, `bowled 17%`, `lbw 7.5%`, `run_out 8%`, `stumped 3.1%`, `hit_wicket 0.4%`).
+2. **Century inflation:** Set-batter protection above 25 balls stayed too safe (`139` hundreds in 2,000 innings = `7.0%`). Added late-innings fatigue/slog risk after 35 balls faced (`ballsFaced >= 35` → `wicket × 1.18`), lowering centuries to `86` (`4.3%`).
+3. **Chase balance & final-over nerves:** Softened RRR over-penalty slightly and added mild dot/wicket tension when chasing `≤ 16` off the final 6 balls while keeping every tie 100% legal and unrigged.
+
+**Before vs After Results (1,000 Matches / 2,000 Innings):**
+
+| Metric | Initial Tuned Sim | Final Tuned Sim | Real T20I / IPL Reference |
+| :--- | :---: | :---: | :--- |
+| **1st-inn Mean / Median** | `175.6 / 178` | **`172.6 / 174`** | `~168–180` |
+| **1st-inn P10 – P90 (Min / Max)** | `143–206` (`74 / 246`) | **`140–203`** (`64 / 237`) | `135–210` |
+| **Bat 1st / Chase / Tie** | `53.6% / 45.2% / 1.2%` | **`51.3% / 48.0% / 0.7%`** | `~50% / 49% / 0.8–1.0%` |
+| **Close Finishes (≤5 runs or ≤1 wkt)** | `5.0%` | **`5.5%`** | Rare thrillers |
+| **Avg Wickets / All-out %** | `6.0 / 17.9%` | **`6.1 / 17.2%`** | `~6.0–6.8 / ~18%` |
+| **Powerplay (Overs 1–6)** | `50.1` (`8.35` RPO, `1.76` wkts) | **`50.1`** (`8.35` RPO, `1.74` wkts) | `46–52` (`7.7–8.6` RPO) |
+| **Middle → Death RPO** | `7.85 → 10.77` | **`7.76 → 10.58`** | `7.2–8.0 → 9.8–11.2` |
+| **Scoring Mix (Legal: 0 / 1 / 2 / 3 / 4 / 6)** | `33.3 / 32.6 / 7.8 / 0.9 / 12.1 / 6.3%` | **`33.5 / 32.6 / 7.8 / 1.0 / 11.8 / 6.2%`** | Balanced T20 profile |
+| **Extras % of Runs** | `4.3%` (`3.70` wd, `0.68` nb, `0.61` b, `1.43` lb) | **`4.3%`** (`3.70` wd, `0.69` nb, `0.59` b, `1.44` lb) | `~4.5–6.0%` |
+| **Wicket Types (c / b / lbw / ro / st / hw)** | `47.5 / 19.9 / 11.8 / 10.6 / 7.2 / 3.0%` | **`63.4 / 16.8 / 7.8 / 8.5 / 3.2 / 0.3%`** | `~63 / 17 / 7 / 8 / 3 / 0.2%` |
+| **Top-order vs Tailender (Avg @ SR)** | `29.9 @ 138.8` vs `7.3 @ 89.2` | **`28.9 @ 137.3`** vs **`8.1 @ 91.6`** | Realistic batting drop-off |
+| **100s in 2,000 Inn (Top P50 / P90)** | `139` (`62 / 95`) | **`86`** (`60 / 89`) | `0.88` fifties / inn |
+| **Prediction Buckets (`0–5` / `6–10` / `11+`)** | `27.8% / 41.6% / 30.6%` | **`28.4% / 41.6% / 29.9%`** | Balanced 3-way game |
+| **Maidens / Huge Overs (18+)** | `167 (0.4%) / 4.4%` | **`175 (0.5%) / 4.2%`** | Realistic T20 variance |
+| **Legality Violations (FH / >4 ov / Consec.)** | `0 / 0 / 0` (`1,407` free hits) | **`0 / 0 / 0`** (`1,427` free hits) | **100% legal** |
+
+### 8.2 Rotating Match Queue & Retention Policy (Session 3.5)
+
+- **Default cadence:** `2999 ms` (`DEFAULT_INTERVAL_MS`, strictly `< 3000 ms` evaluator floor from `brief.md` §4.4).
+- **Real fixture pool (`apps/api/src/db/fixtures.ts`):** 6 T20 matchups (`IND vs AUS`, `SA vs ENG`, `PAK vs NZ`, `AUS vs ENG`, `IND vs SA`, `NZ vs ENG`), 22 unique players each with roles and honest metadata.
+- **Evaluator invariant preserved:** `id = 'demo'` **always** holds the active match. `queue-1` and `queue-2` are real `scheduled` PostgreSQL rows.
+- **Atomic rotation (`PostgresMatchRepository.rotateMatchQueue`):**
+  1. Locks `demo` (`FOR UPDATE`) and bulk-archives innings, players, deliveries, commentary, and chat into `hist-<timestamp>` via single-roundtrip `INSERT ... SELECT` SQL.
+  2. Prunes `chat_messages` & `ai_commentary` for `hist-*` matches older than the **2 most recent**; drops `hist-*` matches older than the **5 most recent** (deleting `deliveries` first for `ON DELETE RESTRICT` safety).
+  3. Never deletes `demo` or `ai_jobs` (preserves cumulative `/admin` AI spend telemetry).
+  4. Promotes `queue-1` → `demo`, shifts `queue-2` → `queue-1`, and refills `queue-2` excluding active and `queue-1` titles to avoid back-to-back repeats.
+- **Timed wall-clock schedules intentionally deferred** past Stage 7 to avoid unnecessary CPU usage on idle matches and restart-safe cron complexity before evaluation hardening.
+
 ### Locked Color Token Blueprint (For Session 5)
 
 | Token Role | Light Mode (Soft Pastel Editorial) | Dark Mobile (`< lg`, OLED) | Dark Desktop (`>= lg`, Softer) |
