@@ -113,7 +113,7 @@ Matches `specs/03-architecture/testing-and-deployment.md` and Constitution **P13
 | Component | Production Configuration |
 | :--- | :--- |
 | Cloud / Region | AWS EC2, `ap-south-1` (Mumbai) |
-| Instance | `t3a.medium` (2 vCPU, 4 GB RAM) |
+| Instance | `t3.small` (2 vCPU, 2 GiB RAM + 2 GiB swap — AWS Free Plan eligible) |
 | Disk | `30 GB gp3` EBS (encrypted) |
 | Public Ports (Security Group) | `:80` (HTTP → redirect to HTTPS / ACME challenge), `:443` (HTTPS + WSS), `:22` (SSH restricted to operator IP only) |
 | Private Services (Docker network only — **no host `ports:`**) | `postgres:16-alpine` (named volume), `valkey/valkey:8-alpine` (named volume, AOF) |
@@ -166,7 +166,7 @@ Matches `specs/03-architecture/testing-and-deployment.md` and Constitution **P13
 ## 7. Confirmed Decisions & Remaining Deployment Input
 
 1. **Worker container (`DEC-06-01`):** **Confirmed — Option A** (separate `worker.ts` reusing the `apps/api` Docker image, 6 containers total matching `P13`).
-2. **EC2 instance size:** **Confirmed — `t3a.medium`** (2 vCPU, 4 GB RAM, `ap-south-1` Mumbai, `30 GB gp3`), with AWS Budgets alerts and Stop-when-idle guidance to stretch the `$100` yearly AWS credit.
+2. **EC2 instance size:** **Confirmed (updated for AWS Free Plan) — `t3.small`** (2 vCPU, 2 GiB RAM + 2 GiB swap file, `ap-south-1` Mumbai, `30 GB gp3`), with AWS Budgets alert and Stop-when-idle guidance to stretch the `$100` yearly AWS credit.
 3. **Production `SIMULATION_MODE`:** **Confirmed — `AUTO` default** on initial seed; **`/admin` remains enabled in production** (protected by seeded admin credentials) so the operator can switch/save `MANUAL` / `AUTO` / `ALWAYS` in PostgreSQL anytime without SSH or redeploying.
 4. **Serwist bundler choice (`DEC-06-02`):** **Confirmed — Option A (`@serwist/turbopack`)** first, falling back to `@serwist/next` (`--webpack`) only if incompatible with `next@16.5.3` + `cacheComponents`.
 5. **Domain name:** Operator owns a custom domain — exact hostname will be configured in Mini-Step 8 (DNS `A` record → EC2 Elastic IP + Caddy auto-HTTPS).
