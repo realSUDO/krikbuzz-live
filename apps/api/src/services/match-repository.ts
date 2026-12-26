@@ -1147,7 +1147,7 @@ export class PostgresMatchRepository implements MatchRepository {
         await tx.execute(sql`
           INSERT INTO players (id, match_id, team_code, name, role, batting_order)
           SELECT
-            ${histId} || ':' || substring(id FROM ${prefixLen + 1}),
+            ${histId} || ':' || substr(id, (${prefixLen + 1})::int),
             ${histId},
             team_code, name, role, batting_order
           FROM players
@@ -1168,13 +1168,13 @@ export class PostgresMatchRepository implements MatchRepository {
             ${histId} || ':' || innings_number,
             seq, innings_number, over_number, ball_in_over,
             is_legal,
-            ${histId} || ':' || substring(striker_id FROM ${prefixLen + 1}),
-            ${histId} || ':' || substring(non_striker_id FROM ${prefixLen + 1}),
-            ${histId} || ':' || substring(bowler_id FROM ${prefixLen + 1}),
+            ${histId} || ':' || substr(striker_id, (${prefixLen + 1})::int),
+            ${histId} || ':' || substr(non_striker_id, (${prefixLen + 1})::int),
+            ${histId} || ':' || substr(bowler_id, (${prefixLen + 1})::int),
             batter_runs, extra_type, extra_runs, total_runs, is_wicket, wicket_type,
             CASE
               WHEN dismissed_player_id IS NULL THEN NULL
-              ELSE ${histId} || ':' || substring(dismissed_player_id FROM ${prefixLen + 1})
+              ELSE ${histId} || ':' || substr(dismissed_player_id, (${prefixLen + 1})::int)
             END,
             display_label, snapshot_runs, snapshot_wickets,
             snapshot_legal_balls, created_at
