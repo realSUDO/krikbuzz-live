@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { IconUser } from "@/components/ui/icons";
+import { StretchPill } from "@/components/ui/stretch-pill";
 import { TeamFlag } from "@/components/ui/team-flag";
 import type { InningsSummary, MatchMeta } from "@/components/match-centre/types";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ export function MatchHeader({
   selectedInnings: number;
   onSelectInnings: (innings: number) => void;
 }) {
+  const tabListRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   function handleTabKeyDown(e: React.KeyboardEvent, idx: number) {
@@ -74,10 +76,17 @@ export function MatchHeader({
 
         {inningsList.length > 0 && (
           <div
+            ref={tabListRef}
             role="tablist"
             aria-label="Select innings"
-            className="inline-flex self-start rounded-xl border border-border bg-surface-elevated p-0.5 sm:self-auto"
+            className="relative inline-flex self-start rounded-xl border border-border bg-surface-elevated p-0.5 sm:self-auto"
           >
+            <StretchPill
+              containerRef={tabListRef}
+              activeSelector='[aria-selected="true"]'
+              activeKey={String(selectedInnings)}
+              className="rounded-lg bg-surface shadow-xs"
+            />
             {inningsList.map((inn, idx) => {
               const active = inn.innings === selectedInnings;
               return (
@@ -93,18 +102,20 @@ export function MatchHeader({
                   onClick={() => onSelectInnings(inn.innings)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors tabular-nums",
+                    "relative z-10 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors tabular-nums",
                     active
-                      ? "bg-surface text-foreground shadow-xs"
+                      ? "text-foreground"
                       : "text-foreground-muted hover:text-foreground"
                   )}
                 >
-                  <span className="font-mono text-[10px] text-foreground-subtle">
-                    {inn.innings === 1 ? "1st" : "2nd"}
-                  </span>
-                  <span className="font-bold">{inn.battingTeam.code}</span>
-                  <span className="font-mono text-[11px] text-foreground-muted">
-                    {inn.score.runs}/{inn.score.wickets}
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="font-mono text-[10px] text-foreground-subtle">
+                      {inn.innings === 1 ? "1st" : "2nd"}
+                    </span>
+                    <span className="font-bold">{inn.battingTeam.code}</span>
+                    <span className="font-mono text-[11px] text-foreground-muted">
+                      {inn.score.runs}/{inn.score.wickets}
+                    </span>
                   </span>
                 </button>
               );

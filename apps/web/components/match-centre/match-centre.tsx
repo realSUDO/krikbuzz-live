@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   ChatMessage,
   LeaderboardEntry,
@@ -19,7 +19,7 @@ import {
   MobileTabBar,
   TopNav,
 } from "@/components/match-centre/app-shell";
-import { AskMatchPanel } from "@/components/match-centre/ask-match-panel";
+import { AskMatchPanel, type AskThreadError } from "@/components/match-centre/ask-match-panel";
 import { AuthModal } from "@/components/match-centre/auth-modal";
 import { BallTimeline } from "@/components/match-centre/ball-timeline";
 import { ConnectionBanner } from "@/components/match-centre/connection-status";
@@ -44,6 +44,7 @@ import type {
   BallFilter,
   DesktopNavTab,
   MobileNavTab,
+  MockAskItem,
   PredictionStatus,
   PredictionWindow,
   RailTab,
@@ -51,6 +52,7 @@ import type {
   ViewState,
 } from "@/components/match-centre/types";
 import {
+  askMatch,
   fetchChatHistory,
   fetchCurrentUser,
   fetchLeaderboard,
@@ -72,10 +74,28 @@ import {
   parseLegalBallsFromOvers,
 } from "@/lib/prediction-helpers";
 import { useLiveMatch } from "@/lib/use-live-match";
+import { playSound } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 const AUTH_TOKEN_KEY = "krikbuzz_auth_token";
+const ASK_HISTORY_STORAGE_KEY = "krikbuzz_ask_history_v1";
+const MAX_ASK_HISTORY_PER_MATCH = 20;
 const DEFAULT_MATCH_ID = "demo";
+
+function readStoredAskHistory(): Record<string, MockAskItem[]> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.sessionStorage.getItem(ASK_HISTORY_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+    return parsed as Record<string, MockAskItem[]>;
+  } catch {
+    return {};
+  }
+}
 
 const QUICK_ASK_PROMPTS = [
   "Who is the top scorer?",
@@ -156,6 +176,19 @@ export function MatchCentre() {
   const [liveLeaderboard, setLiveLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [askHistoryByMatch, setAskHistoryByMatch] = useState<
+    Record<string, MockAskItem[]>
+  >({});
+  const askHistoryHydratedRef = useRef(false);
+  const mobileTabScrollRef = useRef<Partial<Record<MobileNavTab, number>>>({});
+  const lastSoundSeqRef = useRef<{ matchId: string; seq: number } | null>(null);
+  const lastSettledKeyRef = useRef<string | null>(null);
+  const [askPendingByMatch, setAskPendingByMatch] = useState<
+    Record<string, string | null>
+  >({});
+  const [askErrorByMatch, setAskErrorByMatch] = useState<
+    Record<string, AskThreadError | null>
+  >({});
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
 
   const liveMatch = useLiveMatch(
@@ -175,6 +208,29 @@ export function MatchCentre() {
       : liveMatch.source === "error"
         ? "error"
         : "ready";
+
+  // Hydrate Ask AI session history after mount so SSR and first client render always match
+  useEffect(() => {
+    const stored = readStoredAskHistory();
+    if (Object.keys(stored).length > 0) {
+      queueMicrotask(() => {
+        setAskHistoryByMatch(stored);
+      });
+    }
+    askHistoryHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!askHistoryHydratedRef.current || typeof window === "undefined") return;
+    try {
+      window.sessionStorage.setItem(
+        ASK_HISTORY_STORAGE_KEY,
+        JSON.stringify(askHistoryByMatch)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [askHistoryByMatch]);
 
   // Restore saved bearer session on reload when API is live (never wipe token while offline)
   useEffect(() => {
@@ -287,6 +343,51 @@ export function MatchCentre() {
     () => getLatestSettlement(myPredictions),
     [myPredictions]
   );
+
+  // Trigger subtle audio cues strictly for fresh live balls (never initial load / replay bursts)
+  useEffect(() => {
+    if (!isApiLive || displayedBalls.length === 0) return;
+    const latest = displayedBalls[displayedBalls.length - 1]!;
+    const prev = lastSoundSeqRef.current;
+
+    if (!prev || prev.matchId !== activeMatchId) {
+      lastSoundSeqRef.current = { matchId: activeMatchId, seq: latest.seq };
+      return;
+    }
+
+    if (latest.seq <= prev.seq) return;
+    const isBurst = latest.seq - prev.seq > 2;
+    lastSoundSeqRef.current = { matchId: activeMatchId, seq: latest.seq };
+    if (isBurst) return;
+
+    if (latest.isWicket) {
+      playSound("wicket");
+    } else if (latest.batterRuns === 6) {
+      playSound("six");
+    } else if (latest.batterRuns === 4) {
+      playSound("four");
+    } else if (latest.isLegal && latest.ballInOver === 6) {
+      playSound("over_complete");
+    }
+  }, [activeMatchId, displayedBalls, isApiLive]);
+
+  // Subtle reward chime when a prediction settles positively (never buzz on 0 miss)
+  useEffect(() => {
+    if (!latestSettlement) return;
+    const key = `${activeMatchId}:${latestSettlement.innings}:${latestSettlement.over}`;
+    if (lastSettledKeyRef.current === null) {
+      lastSettledKeyRef.current = key;
+      return;
+    }
+    if (lastSettledKeyRef.current === key) return;
+    lastSettledKeyRef.current = key;
+
+    if (latestSettlement.pointsAwarded === 10) {
+      playSound("prediction_exact");
+    } else if (latestSettlement.pointsAwarded === 3) {
+      playSound("prediction_adjacent");
+    }
+  }, [activeMatchId, latestSettlement]);
 
   const effectivePredictionWindow: PredictionWindow | null = useMemo(() => {
     const detail = liveMatch.detail;
@@ -491,14 +592,27 @@ export function MatchCentre() {
   }
 
   function handleMobileTabChange(next: MobileNavTab) {
+    if (next === mobileTab) return;
+    if (typeof window !== "undefined") {
+      mobileTabScrollRef.current[mobileTab] = window.scrollY;
+    }
     setMobileTab(next);
     setMobileShowLiveDetail(next === "feed");
     setMobileScorecardExpanded(false);
+    if (typeof window !== "undefined") {
+      const targetY = mobileTabScrollRef.current[next] ?? 0;
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: "auto" });
+      });
+    }
   }
 
   async function handleSendChat(
     text: string
-  ): Promise<{ ok: true; message?: ChatMessage } | { ok: false; error: string }> {
+  ): Promise<
+    | { ok: true; message?: ChatMessage }
+    | { ok: false; error: string; status?: number; retryAfterSeconds?: number }
+  > {
     if (!currentUser || !isApiLive || !authToken) {
       return { ok: false, error: "Sign in to send messages." };
     }
@@ -507,7 +621,12 @@ export function MatchCentre() {
     const res = await postChatMessage(activeMatchId, authToken, text);
     if (!res.ok) {
       setChatError(res.error);
-      return { ok: false, error: res.error };
+      return {
+        ok: false,
+        error: res.error,
+        status: res.status,
+        retryAfterSeconds: res.retryAfterSeconds,
+      };
     }
     setChatMessages((prev) =>
       prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]
@@ -540,6 +659,7 @@ export function MatchCentre() {
       setMyPredictions((prev) =>
         prev.some((p) => p.id === res.data.id) ? prev : [...prev, res.data]
       );
+      playSound("prediction_lock");
       setLiveAnnouncement(
         `Prediction ${bucket} locked for over ${effectivePredictionWindow.over}.`
       );
@@ -548,18 +668,81 @@ export function MatchCentre() {
     }
   }
 
+  async function handleAskSubmit(rawQuestion: string) {
+    const targetMatchId = activeMatchId;
+    const trimmed = rawQuestion.trim();
+    if (!trimmed || connectionState === "offline" || !currentUser) return;
+
+    setAskErrorByMatch((prev) => ({ ...prev, [targetMatchId]: null }));
+    setAskPendingByMatch((prev) => ({ ...prev, [targetMatchId]: trimmed }));
+
+    if (!isApiLive || !authToken) {
+      setAskPendingByMatch((prev) => ({ ...prev, [targetMatchId]: null }));
+      setAskErrorByMatch((prev) => ({
+        ...prev,
+        [targetMatchId]: {
+          question: trimmed,
+          message: !isApiLive
+            ? "Live server unreachable."
+            : "Sign in to ask questions.",
+        },
+      }));
+      return;
+    }
+
+    const startedAt = performance.now();
+    const res = await askMatch(targetMatchId, authToken, trimmed);
+    const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+
+    if (!res.ok) {
+      setAskPendingByMatch((prev) => ({ ...prev, [targetMatchId]: null }));
+      setAskErrorByMatch((prev) => ({
+        ...prev,
+        [targetMatchId]: { question: trimmed, message: res.error },
+      }));
+      return;
+    }
+
+    const item: MockAskItem = {
+      id: `ask-${Date.now()}`,
+      question: trimmed,
+      answer: res.data.answer,
+      groundedSeq: res.data.groundedSeq ?? liveMatch.lastSeq,
+      refused: Boolean(res.data.refused),
+      factsUsed: res.data.factsUsed ?? [],
+      latencyMs,
+    };
+    setAskHistoryByMatch((prev) => ({
+      ...prev,
+      [targetMatchId]: [...(prev[targetMatchId] ?? []), item].slice(
+        -MAX_ASK_HISTORY_PER_MATCH
+      ),
+    }));
+    setAskPendingByMatch((prev) => ({ ...prev, [targetMatchId]: null }));
+    playSound("ask_reply");
+  }
+
+  function handleClearAskHistory() {
+    setAskHistoryByMatch((prev) => ({ ...prev, [activeMatchId]: [] }));
+    setAskErrorByMatch((prev) => ({ ...prev, [activeMatchId]: null }));
+  }
+
   function handleSignOut() {
     if (authToken) {
       void logoutUser(authToken);
     }
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      window.sessionStorage.removeItem(ASK_HISTORY_STORAGE_KEY);
     }
     setAuthToken(null);
     setCurrentUser(null);
     setMyPredictions([]);
     setPredictionErrorState(null);
     setChatError(null);
+    setAskHistoryByMatch({});
+    setAskPendingByMatch({});
+    setAskErrorByMatch({});
   }
 
   function handleReconnect() {
@@ -928,6 +1111,11 @@ export function MatchCentre() {
                           authToken={authToken}
                           viewState={viewState}
                           onRetry={handleReconnect}
+                          history={askHistoryByMatch[activeMatchId] ?? []}
+                          pendingQuestion={askPendingByMatch[activeMatchId] ?? null}
+                          askError={askErrorByMatch[activeMatchId] ?? null}
+                          onSubmitQuestion={handleAskSubmit}
+                          onClearHistory={handleClearAskHistory}
                           embedded
                         />
                       </div>
@@ -955,7 +1143,13 @@ export function MatchCentre() {
               />
             )}
 
-            {mobileTab === "feed" && mobileShowLiveDetail && (
+            <div
+              className={cn(
+                mobileTab === "feed" && mobileShowLiveDetail
+                  ? "space-y-4"
+                  : "hidden"
+              )}
+            >
               <>
                 <RecentOvers
                   overs={recentOvers}
@@ -1037,7 +1231,7 @@ export function MatchCentre() {
                   </section>
                 )}
               </>
-            )}
+            </div>
 
             {mobileTab === "predict" && (
               <>
@@ -1103,6 +1297,11 @@ export function MatchCentre() {
                 authToken={authToken}
                 viewState={viewState}
                 onRetry={handleReconnect}
+                history={askHistoryByMatch[activeMatchId] ?? []}
+                pendingQuestion={askPendingByMatch[activeMatchId] ?? null}
+                askError={askErrorByMatch[activeMatchId] ?? null}
+                onSubmitQuestion={handleAskSubmit}
+                onClearHistory={handleClearAskHistory}
               />
             )}
           </div>

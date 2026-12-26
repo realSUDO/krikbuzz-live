@@ -35,17 +35,24 @@
 - **Auth:** Public
 - **Request:**
   ```json
-  { "email": "mohan@example.com", "password": "secret-password", "name": "Mohan" }
+  { "email": "mohan@example.com", "password": "secret-password", "name": "Mohan", "image": 1 }
   ```
+  `image` is optional (`1..5` numeric avatar code or `null`). Client-supplied `role` is ignored.
 - **Behavior:** Creates a Better Auth user with role `'fan'` (never trusts client-provided role).
 - **Response `201` (or `200`):**
   ```json
   {
     "token": "<bearer-token>",
-    "user": { "id": "...", "email": "mohan@example.com", "name": "Mohan", "role": "fan" }
+    "user": { "id": "...", "email": "mohan@example.com", "name": "Mohan", "role": "fan", "image": 1 }
   }
   ```
-- **Errors:** `400` invalid input, `409` email already exists.
+- **Errors:** `400` invalid input / `INVALID_AVATAR`, `409` email already exists.
+
+### `PATCH /api/auth/profile`
+- **Auth:** Bearer token (`fan` or `admin`)
+- **Request:** `{ "name"?: string (1..80), "image"?: 1..5 | null }` (at least one field required).
+- **Response `200`:** `{ "user": { "id", "email", "name", "role", "image" } }`.
+- **Errors:** `400` empty update / invalid name / `INVALID_AVATAR`, `401` unauthenticated, `404` user not found.
 
 ### `POST /api/auth/login`
 - **Auth:** Public
@@ -115,7 +122,7 @@
 
 ### `GET /api/matches/:id/leaderboard`
 - **Auth:** Public
-- **Response `200`:** Ranked array of `{ rank, userId, name, points, exactHits, predictionsCount }`. **Never exposes `email`.**
+- **Response `200`:** Ranked array of `{ rank, userId, name, image, points, exactHits, predictionsCount }` (`image` is numeric avatar code `1..5` or `null`). **Never exposes `email`.**
 
 ### `POST /api/matches/:id/chat`
 - **Auth:** Bearer token (`fan` or `admin`)

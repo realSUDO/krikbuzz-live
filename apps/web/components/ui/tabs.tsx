@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { StretchPill } from "@/components/ui/stretch-pill";
 import { cn } from "@/lib/utils";
 
 export interface TabOption<T extends string> {
@@ -12,6 +13,7 @@ export interface TabOption<T extends string> {
 
 /**
  * Keyboard-accessible pill tablist matching the Cricbuzz Pastel filter/pill language.
+ * Uses a liquid StretchPill indicator that elongates along the travel axis.
  * Supports ArrowLeft/ArrowRight/Home/End.
  */
 export function SegmentedTabs<T extends string>({
@@ -31,6 +33,7 @@ export function SegmentedTabs<T extends string>({
   className?: string;
   size?: "sm" | "md";
 }) {
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
   const buttonRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
 
   function handleKeyDown(e: React.KeyboardEvent, index: number) {
@@ -49,13 +52,20 @@ export function SegmentedTabs<T extends string>({
 
   return (
     <div
+      ref={containerRef}
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex items-center gap-1 rounded-xl border border-foreground/[0.08] bg-foreground/[0.04] p-1",
+        "relative inline-flex items-center gap-1 rounded-xl border border-foreground/[0.08] bg-foreground/[0.04] p-1",
         className
       )}
     >
+      <StretchPill
+        containerRef={containerRef}
+        activeSelector='[aria-selected="true"]'
+        activeKey={value}
+        className="rounded-lg bg-surface shadow-xs"
+      />
       {items.map((item, idx) => {
         const active = item.value === value;
         return (
@@ -73,29 +83,31 @@ export function SegmentedTabs<T extends string>({
             onClick={() => onChange(item.value)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
-              "inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg font-semibold whitespace-nowrap transition-colors duration-150",
+              "relative z-10 inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg font-semibold whitespace-nowrap transition-colors duration-150",
               size === "sm"
                 ? "h-7 px-3 text-xs"
                 : "h-8 px-3.5 text-xs sm:text-sm",
               active
-                ? "bg-surface text-foreground shadow-xs"
+                ? "text-foreground"
                 : "text-foreground-muted hover:text-foreground"
             )}
           >
-            {item.icon}
-            <span>{item.label}</span>
-            {item.badge !== undefined && (
-              <span
-                className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums",
-                  active
-                    ? "bg-surface-elevated text-foreground-muted"
-                    : "bg-surface/60 text-foreground-subtle"
-                )}
-              >
-                {item.badge}
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1.5">
+              {item.icon}
+              <span>{item.label}</span>
+              {item.badge !== undefined && (
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums",
+                    active
+                      ? "bg-surface-elevated text-foreground-muted"
+                      : "bg-surface/60 text-foreground-subtle"
+                  )}
+                >
+                  {item.badge}
+                </span>
+              )}
+            </span>
           </button>
         );
       })}

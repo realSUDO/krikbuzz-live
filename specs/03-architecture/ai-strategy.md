@@ -39,7 +39,7 @@
 - **Never regenerate on page refresh:** Feed reads join `deliveries` + `ai_commentary` directly from PostgreSQL.
 - **No prompt-caching assumptions:** Prompt caching may be benchmarked in Stage 5, but cost savings must **not** be claimed until actual cache-hit metrics are verified (`brief.md` §8.1).
 - **Graceful failure:** On timeout or error, log error in `ai_jobs`, retry up to a small bounded limit (e.g., 2 retries with backoff), and leave factual delivery visible without blocking the simulator.
-- **Strict grounding:** Prompt passes only exact delivery fields (batter, bowler, batterRuns, extraType, extraRuns, wicketType, score snapshot, overs). Instructs model to output exactly 1 concise line with zero invented backstory or future speculation.
+- **Strict grounding with broadcast flavor:** Prompt passes exact delivery fields (batter, bowler, batterRuns, extraType, extraRuns, wicketType, score snapshot, overs) plus dynamic rolling context (`phase`: `powerplay` / `middle` / `death`, `streakHint` for dot/boundary streaks, and last 5 `recentLines` outside the static system prompt to preserve prompt caching and avoid repetition). Produces punchy, witty Test Match Special style lines (`25 to 85 chars`) with zero invented shots, fielders, delivery types, `"duck"` claims, emojis, or em-dashes. Post-generation `sanitizeCommentaryLine()` strips stray quotes, em-dashes, and redundant outcome prefixes.
 
 ---
 

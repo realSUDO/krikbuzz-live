@@ -60,34 +60,83 @@ export const CommentaryBatchOutputSchema = z.strictObject({
 
 export type CommentaryBatchOutput = z.infer<typeof CommentaryBatchOutputSchema>;
 
+export const CommentaryContextSchema = z.strictObject({
+  recentLines: z.array(z.string().trim().min(1).max(180)).max(6).optional(),
+  phase: z.enum(['powerplay', 'middle', 'death']).optional(),
+  streakHint: z.string().trim().min(1).max(140).optional(),
+});
+
+export type CommentaryContext = z.infer<typeof CommentaryContextSchema>;
+
+/**
+ * Light post-generation hygiene so small fast models stay crisp and broadcast-clean
+ * without ever failing a valid batch.
+ */
+export function sanitizeCommentaryLine(raw: string): string {
+  let cleaned = raw
+    .trim()
+    .replace(/^["'`]+|["'`]+$/g, '')
+    .replace(/\s*—\s*/g, ', ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  // Strip redundant outcome prefixes already shown by the ball badge
+  const withoutPrefix = cleaned
+    .replace(/^(?:FOUR|SIX|DOT|WICKET|OUT|WIDE|NO[\s-]?BALL)[!.:,\s-]+/i, '')
+    .trim();
+  if (withoutPrefix.length >= 12) {
+    cleaned = withoutPrefix.charAt(0).toUpperCase() + withoutPrefix.slice(1);
+  }
+
+  return cleaned.slice(0, 180);
+}
+
 /**
  * Stable static instruction prefix kept separate from dynamic delivery JSON
- * so prompt-caching behavior can be benchmarked cleanly.
+ * so prompt-caching behavior remains optimal.
  */
-export const COMMENTARY_SYSTEM_PROMPT = `You are a crisp, factual cricket broadcast commentator for Krikbuzz Live.
+export const COMMENTARY_SYSTEM_PROMPT = `You are a witty, sharp, warm cricket commentator for Krikbuzz Live (think Test Match Special meets a lively modern match booth).
 
 Task:
-Generate EXACTLY ONE very short, natural, plain-text commentary line for each delivery in the input JSON array.
+Generate EXACTLY ONE punchy, natural, plain-text commentary line for each delivery in the input JSON array.
 
-Strict Rules:
-1. Use ONLY the facts provided in each delivery object. Never invent shot types, fielding positions, stadium atmosphere, player history, or future predictions unless implied directly by the delivery fields (e.g., batterRuns, extraType, wicketType, score).
-2. Never claim a batter is out for a "duck", "golden duck", or "departs for 0", and never infer a batter's cumulative innings score from single-ball batterRuns: 0 unless strikerScore is explicitly provided.
-3. The UI ALREADY shows the batter name, bowler name, outcome badge (•, 1, 4, 6, W, wd), and live score right beside your text. Do NOT start with "Bowler to Batter", do NOT start with "FOUR!"/"SIX!"/"DOT!" prefixes, and do NOT append the score snapshot.
-4. Keep every line ultra-concise (aim for 20 to 65 characters, hard max 180). Never repeat words or stutter (never write "beaten beaten"). Vary phrasing across consecutive balls, and avoid repeating identical phrases like "to the boundary" or "rotates strike" on back-to-back deliveries.
-5. Return valid JSON matching EXACTLY this schema with no extra keys:
+Voice & Flavor:
+- Sound alive, clever, and genuinely fun to read ball after ball. Use dry humor on dots, cheeky charm on singles and extras, understated swagger on fours/sixes, and real tension on wickets.
+- Build rhythm with the match phase ("powerplay", "middle", "death") and any "streakHint" provided in the input JSON.
+- Look at "recentLines" (if provided) and deliberately vary your sentence structure, opening word, and humor angle so consecutive balls never feel templated or repetitive.
+- Never force corny jokes or clichés on every single ball; mix crisp broadcast lines with occasional dry wit for natural pacing.
+
+Strict Factual Rules:
+1. Use ONLY the facts provided in each delivery object (runs, extras, wicketType, over, phase, streakHint, strikerScore when present).
+2. NEVER invent visual details that are not in the data: no shot types (cover drive, pull, sweep, hook, scoop), no delivery types (yorker, bouncer, googly, slower ball), no fielding positions (mid-off, slip, deep square leg, cover), no stadium atmosphere, weather, player history, or future predictions.
+3. NEVER claim a batter is out for a "duck", "golden duck", or "departs for 0". Never infer a cumulative innings score from single-ball batterRuns: 0 unless strikerScore is explicitly provided.
+4. The UI ALREADY displays the batter name, bowler name, outcome badge (•, 1, 4, 6, W, wd), and live score right beside your text. Do NOT start with "Bowler to Batter", do NOT start with "FOUR!"/"SIX!"/"DOT!"/"WICKET!" prefixes, and do NOT append the score snapshot.
+5. Aim for 25 to 85 characters (hard max 180). Plain text only: no markdown, no wrapping quotes, no emojis, no em-dashes, no stuttered/repeated words.
+6. Return valid JSON matching EXACTLY this schema with no extra keys:
    {"commentaries":[{"seq":<int>,"line":"<string>"}]}
-6. Output one entry for EVERY input delivery, matching each delivery's exact "seq" integer. Do not skip, duplicate, or invent any "seq".
-7. Each "line" must be plain text (no markdown, no quotes, no emojis, no em-dashes) and strictly accurate to the runs, extras, and wicket type.
+7. Output one entry for EVERY input delivery, matching each delivery's exact "seq" integer. Do not skip, duplicate, or invent any "seq".
 
-Good examples:
-- Dot: "Tight line, no run." / "Solid defense, score stays put."
-- Single: "Tapped away for one." / "Easy single, keeps it ticking."
-- Two: "Good running, back for two."
-- Four: "Cracked cleanly past the ring for four."
-- Six: "Launched way over the rope for six."
-- Wicket (caught): "Caught out, big breakthrough."
-- Wide: "Too wide, extra run conceded."
-- No ball: "Oversteps, free hit coming up."`;
+Flavorful, fact-safe examples (notice zero invented shots or fielders):
+- Dot: "Nothing doing, patience wins that round."
+- Dot: "Scoreboard takes a polite coffee break."
+- Dot (pressure/streak): "Blank balls stacking up, someone blinks soon."
+- Single: "Smart single, passes the problem to the other end."
+- Single: "Easy one, keeping the scoreboard polite."
+- Two: "Busy running, turning a gentle push into two."
+- Two: "Quick pair, fielders on cardio duty."
+- Three: "Three hard-earned runs, legs putting in a shift."
+- Four: "Crisp, clean, and worth four without breaking a sweat."
+- Four: "Punished for four, bowler pretends not to notice."
+- Four (streak): "Back-to-back boundaries, bowler needs a new plan fast."
+- Six: "Maximum, that ball briefly tried to leave the match."
+- Six: "Six big ones, straight into the expensive seats."
+- Wicket (bowled): "Timbers rattled, not much left to argue with."
+- Wicket (caught): "Caught out, the gamble did not pay off."
+- Wicket (lbw): "Trapped in front, big moment in the over."
+- Wicket (run_out): "Costly mix-up, the worst kind of gift."
+- Wide: "Wayward radar, free run on the house."
+- No ball: "Oversteps the line, extra run and a free hit coupon."
+- Bye / Leg bye: "Sneaky extra run, they will happily take it."`;
 
 export type CommentaryAgentOptions = {
   gateway: AiGateway;
@@ -120,15 +169,26 @@ export class CommentaryAgent {
 
   async generateBatch(
     rawDeliveries: CommentaryDeliveryInput[],
+    rawContext?: CommentaryContext,
   ): Promise<AiCompletionResult<CommentaryBatchOutput>> {
     const deliveries = CommentaryBatchInputSchema.parse(rawDeliveries);
+    const context = rawContext
+      ? CommentaryContextSchema.parse(rawContext)
+      : undefined;
     const expectedSeqs = deliveries.map((d) => d.seq);
     const expectedSet = new Set(expectedSeqs);
+
+    const payload: Record<string, unknown> = { deliveries };
+    if (context?.phase) payload.phase = context.phase;
+    if (context?.streakHint) payload.streakHint = context.streakHint;
+    if (context?.recentLines && context.recentLines.length > 0) {
+      payload.recentLines = context.recentLines;
+    }
 
     const result = await this.gateway.completeJson({
       model: this.model,
       systemPrompt: COMMENTARY_SYSTEM_PROMPT,
-      userPrompt: JSON.stringify({ deliveries }),
+      userPrompt: JSON.stringify(payload),
       schema: CommentaryBatchOutputSchema,
       timeoutMs: this.timeoutMs,
       maxOutputTokens: this.maxOutputTokens,
@@ -151,6 +211,14 @@ export class CommentaryAgent {
       );
     }
 
-    return result;
+    return {
+      ...result,
+      data: {
+        commentaries: result.data.commentaries.map((c) => ({
+          seq: c.seq,
+          line: sanitizeCommentaryLine(c.line),
+        })),
+      },
+    };
   }
 }

@@ -340,7 +340,13 @@ export function mapMatchesToFeedCards(
 
 export type ApiCallResult<T> =
   | { ok: true; status: number; data: T }
-  | { ok: false; status: number; error: string; code?: string };
+  | {
+      ok: false;
+      status: number;
+      error: string;
+      code?: string;
+      retryAfterSeconds?: number;
+    };
 
 async function jsonRequest<T>(
   path: string,
@@ -362,6 +368,8 @@ async function jsonRequest<T>(
     const text = await res.text();
     const parsed = text ? (JSON.parse(text) as Record<string, unknown>) : null;
     if (!res.ok) {
+      const retryHeader = res.headers.get("Retry-After");
+      const parsedRetry = retryHeader ? Number.parseInt(retryHeader, 10) : NaN;
       return {
         ok: false,
         status: res.status,
@@ -370,6 +378,10 @@ async function jsonRequest<T>(
             ? parsed.error
             : `Request failed with HTTP ${res.status}`,
         code: typeof parsed?.code === "string" ? parsed.code : undefined,
+        retryAfterSeconds:
+          Number.isFinite(parsedRetry) && parsedRetry > 0
+            ? parsedRetry
+            : undefined,
       };
     }
     return {

@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Card } from "@/components/ui/card";
 import { IconChevronDown } from "@/components/ui/icons";
+import { StretchPill } from "@/components/ui/stretch-pill";
+import { EASE_OUT_EXPO, SPRING_POP } from "@/lib/motion";
 import {
   getBallAriaDescription,
   getBallChipClasses,
@@ -94,9 +97,11 @@ function buildOverGroups(balls: BallDetail[]): OverGroup[] {
 function BallRow({
   ball,
   showBowler,
+  animateEntrance = false,
 }: {
   ball: BallDetail;
   showBowler: boolean;
+  animateEntrance?: boolean;
 }) {
   const isSix = ball.batterRuns === 6 && !ball.isWicket;
   const isFour = ball.batterRuns === 4 && !ball.isWicket;
@@ -111,14 +116,24 @@ function BallRow({
     : shortName(ball.batter);
 
   return (
-    <article
+    <motion.article
+      initial={animateEntrance ? { opacity: 0, y: -8 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
       className={cn(
-        "kb-row-enter flex items-start gap-3 px-4 py-3.5",
+        "flex items-start gap-3 px-4 py-3.5",
         ball.isWicket && "bg-wicket-soft/75"
       )}
     >
       {/* Left: outcome chip first (F-pattern anchor for instant vertical scanning) */}
-      <span
+      <motion.span
+        initial={
+          animateEntrance && (ball.isWicket || isBoundary)
+            ? { scale: 0.65 }
+            : false
+        }
+        animate={{ scale: 1 }}
+        transition={SPRING_POP}
         aria-label={getBallAriaDescription(ball)}
         className={cn(
           "mt-[1px] inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full border px-1.5 font-mono text-[11px] leading-none tabular-nums",
@@ -126,7 +141,7 @@ function BallRow({
         )}
       >
         {ball.displayLabel}
-      </span>
+      </motion.span>
 
       {/* Middle: inline batter + concise commentary line (straight left edge) */}
       <div className="min-w-0 flex-1 pt-[1px]">
@@ -155,7 +170,7 @@ function BallRow({
       <span className="w-8 shrink-0 pt-[3px] text-right font-mono text-[11.5px] font-medium text-foreground-subtle tabular-nums">
         {Math.max(0, ball.over - 1)}.{ball.ballInOver}
       </span>
-    </article>
+    </motion.article>
   );
 }
 
@@ -177,17 +192,25 @@ export function BallTimeline({
   const [visibleFilteredCount, setVisibleFilteredCount] = useState(
     INITIAL_FILTERED_SHOWN
   );
+  const [initialSeqs] = useState<Set<number>>(
+    () => new Set(balls.map((b) => b.seq))
+  );
+  const filterGroupRef = useRef<HTMLDivElement | null>(null);
 
   const latestBall = balls.length > 0 ? balls[balls.length - 1] : null;
-  const overGroups = buildOverGroups(balls);
+  const overGroups = useMemo(() => buildOverGroups(balls), [balls]);
   const visibleGroups = overGroups.slice(0, visibleOversCount);
   const remainingOvers = Math.max(0, overGroups.length - visibleGroups.length);
 
-  const reversedFiltered = [...balls].reverse().filter((ball) => {
-    if (filter === "boundaries") return ball.batterRuns >= 4;
-    if (filter === "wickets") return ball.isWicket;
-    return true;
-  });
+  const reversedFiltered = useMemo(
+    () =>
+      [...balls].reverse().filter((ball) => {
+        if (filter === "boundaries") return ball.batterRuns >= 4;
+        if (filter === "wickets") return ball.isWicket;
+        return true;
+      }),
+    [balls, filter]
+  );
   const visibleFiltered = reversedFiltered.slice(0, visibleFilteredCount);
   const remainingFiltered = Math.max(
     0,
@@ -208,30 +231,49 @@ export function BallTimeline({
         </h2>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {collapsed && latestBall && (
-            <span className="inline-flex items-center gap-1.5 lg:hidden">
-              <span className="font-mono text-[11px] text-foreground-subtle tabular-nums">
-                {Math.max(0, latestBall.over - 1)}.{latestBall.ballInOver}
-              </span>
-              <span
-                className={cn(
-                  "inline-flex h-5 min-w-5 items-center justify-center rounded-full border px-1 font-mono text-[10px] leading-none tabular-nums",
-                  getBallChipClasses(latestBall)
-                )}
+          <AnimatePresence initial={false}>
+            {collapsed && latestBall && (
+              <motion.span
+                key="latest-ball-preview"
+                initial={{ opacity: 0, scale: 0.85, x: 6 }}
+                animate={{ opacity: 1, scale: 1, x: 0 }}
+                exit={{ opacity: 0, scale: 0.85, x: 6 }}
+                transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+                className="inline-flex items-center gap-1.5 lg:hidden"
               >
-                {latestBall.displayLabel}
-              </span>
-            </span>
-          )}
+                <span className="font-mono text-[11px] text-foreground-subtle tabular-nums">
+                  {Math.max(0, latestBall.over - 1)}.{latestBall.ballInOver}
+                </span>
+                <span
+                  className={cn(
+                    "inline-flex h-5 min-w-5 items-center justify-center rounded-full border px-1 font-mono text-[10px] leading-none tabular-nums",
+                    getBallChipClasses(latestBall)
+                  )}
+                >
+                  {latestBall.displayLabel}
+                </span>
+              </motion.span>
+            )}
+          </AnimatePresence>
 
           <div
+            ref={filterGroupRef}
             role="group"
             aria-label="Filter deliveries"
             className={cn(
-              "shrink-0 items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5",
+              "relative shrink-0 items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5",
               collapsed ? "hidden lg:inline-flex" : "inline-flex"
             )}
           >
+            <StretchPill
+              containerRef={filterGroupRef}
+              activeSelector='[aria-pressed="true"]'
+              activeKey={filter}
+              className={cn(
+                "rounded-md shadow-xs transition-colors",
+                filter === "wickets" ? "bg-wicket" : "bg-surface"
+              )}
+            />
             {FILTERS.map((f) => {
               const active = filter === f.value;
               return (
@@ -241,11 +283,11 @@ export function BallTimeline({
                   aria-pressed={active}
                   onClick={() => onFilterChange(f.value)}
                   className={cn(
-                    "rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors",
+                    "relative z-10 rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors",
                     active && f.value === "wickets"
-                      ? "bg-wicket text-white"
+                      ? "text-white"
                       : active
-                        ? "bg-surface text-foreground shadow-xs"
+                        ? "text-foreground"
                         : "text-foreground-muted hover:text-foreground"
                   )}
                 >
@@ -275,13 +317,21 @@ export function BallTimeline({
         </div>
       </div>
 
-      <div
+      <motion.div
         id="ball-commentary-body"
+        initial={false}
+        animate={
+          collapsed
+            ? { height: 0, opacity: 0 }
+            : { height: "auto", opacity: 1 }
+        }
+        transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
         className={cn(
-          "kb-scroll max-h-[54dvh] overflow-y-auto overscroll-contain lg:max-h-[620px]",
-          collapsed && "hidden lg:block"
+          "overflow-hidden lg:!h-auto lg:!opacity-100",
+          collapsed && "pointer-events-none lg:pointer-events-auto"
         )}
       >
+        <div className="kb-scroll max-h-[54dvh] overflow-y-auto overscroll-contain lg:max-h-[620px]">
         {viewState === "loading" && (
           <div className="p-4">
             <ListSkeleton rows={6} />
@@ -361,7 +411,11 @@ export function BallTimeline({
                   <ol className="divide-y divide-hairline">
                     {group.balls.map((ball) => (
                       <li key={ball.seq}>
-                        <BallRow ball={ball} showBowler={false} />
+                        <BallRow
+                          ball={ball}
+                          showBowler={false}
+                          animateEntrance={!initialSeqs.has(ball.seq)}
+                        />
                       </li>
                     ))}
                   </ol>
@@ -393,7 +447,11 @@ export function BallTimeline({
             >
               {visibleFiltered.map((ball) => (
                 <li key={ball.seq}>
-                  <BallRow ball={ball} showBowler />
+                  <BallRow
+                    ball={ball}
+                    showBowler
+                    animateEntrance={!initialSeqs.has(ball.seq)}
+                  />
                 </li>
               ))}
             </ol>
@@ -413,7 +471,8 @@ export function BallTimeline({
             )}
           </>
         )}
-      </div>
+        </div>
+      </motion.div>
     </Card>
   );
 }

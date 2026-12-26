@@ -372,6 +372,34 @@ html[data-theme="dark"] {
   animation: kb-drawer-slide-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Claude/Meta-inspired thinking text shimmer */
+@keyframes kb-shimmer-text {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.kb-shimmer-text {
+  background: linear-gradient(
+    90deg,
+    var(--foreground-subtle) 0%,
+    var(--foreground) 45%,
+    var(--accent) 55%,
+    var(--foreground-subtle) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: kb-shimmer-text 2.2s linear infinite;
+}
+
+@keyframes kb-shimmer-bar {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+.kb-shimmer-sheen {
+  animation: kb-shimmer-bar 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   ::view-transition-old(root),
   ::view-transition-new(root) {
@@ -383,7 +411,13 @@ html[data-theme="dark"] {
 @media (prefers-reduced-motion: reduce) {
   .kb-live-dot,
   .kb-row-enter,
-  .kb-drawer-in { animation: none; }
+  .kb-drawer-in,
+  .kb-shimmer-text,
+  .kb-shimmer-sheen { animation: none; }
+  .kb-shimmer-text {
+    background: none;
+    color: var(--foreground-muted);
+  }
   *, *::before, *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;

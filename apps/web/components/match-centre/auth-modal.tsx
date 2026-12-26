@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   PROFILE_AVATARS,
   type AvatarCode,
   type PublicUser,
 } from "@krikbuzz/shared";
+import { EASE_OUT_EXPO } from "@/lib/motion";
+import { StretchPill } from "@/components/ui/stretch-pill";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +35,7 @@ export function AuthModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const modeTabsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -70,8 +74,6 @@ export function AuthModal({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -107,19 +109,30 @@ export function AuthModal({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="auth-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/45 p-3 backdrop-blur-xs sm:items-center sm:p-4"
-    >
-      <div
-        ref={dialogRef}
-        className="kb-scroll max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl"
-      >
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="auth-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="auth-modal-title"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/45 p-3 backdrop-blur-xs sm:items-center sm:p-4"
+        >
+          <motion.div
+            ref={dialogRef}
+            initial={{ opacity: 0, y: 20, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 14, scale: 0.97 }}
+            transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+            className="kb-scroll max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-border bg-surface shadow-2xl"
+          >
         {/* Pastel Hero Header */}
         <div className="relative border-b border-pastel-sky-border bg-pastel-sky px-5 pt-5 pb-4">
           <button
@@ -157,37 +170,38 @@ export function AuthModal({
           </div>
 
           {isApiLive && (
-            <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-surface/70 p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("login");
-                  setError(null);
-                }}
-                className={cn(
-                  "rounded-lg px-3 py-1.5 text-xs font-bold transition-colors",
-                  mode === "login"
-                    ? "bg-surface text-foreground shadow-xs"
-                    : "text-foreground-muted hover:text-foreground"
-                )}
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("signup");
-                  setError(null);
-                }}
-                className={cn(
-                  "rounded-lg px-3 py-1.5 text-xs font-bold transition-colors",
-                  mode === "signup"
-                    ? "bg-surface text-foreground shadow-xs"
-                    : "text-foreground-muted hover:text-foreground"
-                )}
-              >
-                Sign up
-              </button>
+            <div
+              ref={modeTabsRef}
+              className="relative mt-4 grid grid-cols-2 gap-1 rounded-xl bg-surface/70 p-1"
+            >
+              <StretchPill
+                containerRef={modeTabsRef}
+                activeSelector='[aria-pressed="true"]'
+                activeKey={mode}
+                className="rounded-lg bg-surface shadow-xs"
+              />
+              {(["login", "signup"] as const).map((tab) => {
+                const active = mode === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setMode(tab);
+                      setError(null);
+                    }}
+                    className={cn(
+                      "relative z-10 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors",
+                      active
+                        ? "text-foreground"
+                        : "text-foreground-muted hover:text-foreground"
+                    )}
+                  >
+                    {tab === "login" ? "Sign in" : "Sign up"}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -355,7 +369,9 @@ export function AuthModal({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

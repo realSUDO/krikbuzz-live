@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Inter, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
+import { MotionProvider } from "@/components/pwa/motion-provider";
 import { SwRegister } from "@/components/pwa/sw-register";
 import "./globals.css";
 
@@ -73,7 +74,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to match centre
         </a>
         <SwRegister />
-        {children}
+        <MotionProvider>{children}</MotionProvider>
       </body>
     </html>
   );

@@ -1,6 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="112" fill="#F8F9FF"/>
-  <circle cx="256" cy="256" r="196" fill="#00437E"/>
-  <path d="M182 148h52v92l82-92h64L286 254l100 110h-66l-86-96v96h-52V148z" fill="#FFFFFF"/>
-  <circle cx="394" cy="122" r="30" fill="#1A7A45" stroke="#F8F9FF" stroke-width="12"/>
+  <rect width="512" height="512" rx="116" fill="#0F1419"/>
+  <!-- Three crisp wickets -->
+  <rect x="148" y="180" width="38" height="236" rx="19" fill="#60A5FA"/>
+  <rect x="237" y="166" width="38" height="250" rx="19" fill="#E2E8F0"/>
+  <rect x="326" y="190" width="38" height="226" rx="19" fill="#60A5FA" transform="rotate(7 345 416)"/>
+  <!-- Left bail resting -->
+  <rect x="150" y="142" width="98" height="22" rx="11" fill="#F8FAFC" transform="rotate(-8 199 153)"/>
+  <!-- Right bail flying off in wicket coral -->
+  <rect x="278" y="102" width="102" height="22" rx="11" fill="#F87171" transform="rotate(24 329 113)"/>
 </svg>

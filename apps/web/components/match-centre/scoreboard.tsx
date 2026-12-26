@@ -1,9 +1,13 @@
+"use client";
+
 import Image from "next/image";
+import { AnimatePresence, motion } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { IconChevronDown } from "@/components/ui/icons";
 import { PlayerStats } from "@/components/match-centre/player-stats";
 import { getMatchThumbnailSrc } from "@/lib/match-media";
+import { EASE_OUT_EXPO } from "@/lib/motion";
 import type {
   ConnectionState,
   InningsSummary,
@@ -136,13 +140,24 @@ export function Scoreboard({
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums">
               <span
                 aria-label={`${innings.battingTeam.name} score ${innings.score.runs} for ${innings.score.wickets}`}
-                className="score-display text-[44px] font-bold leading-[0.95] text-foreground sm:text-[66px]"
+                className="score-display inline-flex items-baseline text-[44px] font-bold leading-[0.95] text-foreground sm:text-[66px]"
               >
-                {innings.score.runs}
-                <span className="mx-0.5 text-[34px] font-semibold text-foreground-subtle sm:text-[50px]">
-                  /
-                </span>
-                {innings.score.wickets}
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span
+                    key={`${innings.score.runs}-${innings.score.wickets}`}
+                    initial={{ y: 8, opacity: 0.45 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={{ y: -8, opacity: 0 }}
+                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                    className="inline-flex items-baseline"
+                  >
+                    {innings.score.runs}
+                    <span className="mx-0.5 text-[34px] font-semibold text-foreground-subtle sm:text-[50px]">
+                      /
+                    </span>
+                    {innings.score.wickets}
+                  </motion.span>
+                </AnimatePresence>
               </span>
               <span className="text-[14px] font-medium text-foreground-muted tabular-nums sm:text-base">
                 ({innings.score.overs} ov)
@@ -271,9 +286,11 @@ export function Scoreboard({
                 aria-label="Chase progress toward target"
                 className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated"
               >
-                <div
-                  className="h-full rounded-full bg-lime transition-[width] duration-300"
-                  style={{ width: `${chasePercent}%` }}
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${chasePercent}%` }}
+                  transition={{ type: "spring", stiffness: 180, damping: 28 }}
+                  className="h-full rounded-full bg-lime"
                 />
               </div>
 
@@ -374,17 +391,27 @@ export function Scoreboard({
       {content}
 
       {/* Expands cleanly inside the same live match card on mobile via explicit Scorecard button */}
-      {scorecardExpanded && (
-        <div id="live-mobile-scorecard-drawer" className="border-t border-hairline lg:hidden">
-          <PlayerStats
-            innings={innings}
-            viewState={viewState}
-            onRetry={onRetry}
-            defaultFull
-            embedded
-          />
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {scorecardExpanded && (
+          <motion.div
+            id="live-mobile-scorecard-drawer"
+            key="live-scorecard-drawer"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+            className="overflow-hidden border-t border-hairline lg:hidden"
+          >
+            <PlayerStats
+              innings={innings}
+              viewState={viewState}
+              onRetry={onRetry}
+              defaultFull
+              embedded
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </Card>
   );
 }

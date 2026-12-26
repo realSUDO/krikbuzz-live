@@ -1,6 +1,10 @@
 "use client";
 
+import { useRef } from "react";
+import { motion } from "framer-motion";
 import type { PredictionBucket, PublicUser } from "@krikbuzz/shared";
+import { SPRING_POP } from "@/lib/motion";
+import { StretchPill } from "@/components/ui/stretch-pill";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -198,6 +202,11 @@ export function PredictionPanel({
   const hasFooterRows =
     viewState === "ready" &&
     Boolean(activePick || resolvedSettlement || (currentUser && standing));
+  const bucketGridRef = useRef<HTMLDivElement | null>(null);
+  const activeBucketKey =
+    effectiveStatus === "submitted"
+      ? (submittedBucket ?? "")
+      : selectedBucket;
 
   return (
     <Card tone="peach" className="overflow-hidden">
@@ -244,12 +253,13 @@ export function PredictionPanel({
       {/* Subtle lock countdown rail */}
       {effectiveStatus === "open" && timing && timing.ballsToLock !== null ? (
         <div className="h-[2px] w-full bg-surface-elevated">
-          <div
+          <motion.div
+            animate={{ width: `${lockProgressPct}%` }}
+            transition={{ type: "spring", stiffness: 220, damping: 28 }}
             className={cn(
-              "h-full transition-[width] duration-300",
+              "h-full",
               isUrgent ? "bg-stale" : "bg-lime"
             )}
-            style={{ width: `${lockProgressPct}%` }}
           />
         </div>
       ) : (
@@ -274,10 +284,17 @@ export function PredictionPanel({
             {/* Interactive range selector with dynamic payout matrix right below each bucket */}
             <div className="space-y-2">
               <div
+                ref={bucketGridRef}
                 role="group"
                 aria-label={`Select run bucket for over ${windowInfo.over}`}
-                className="grid grid-cols-3 gap-2"
+                className="relative grid grid-cols-3 gap-2"
               >
+                <StretchPill
+                  containerRef={bucketGridRef}
+                  activeSelector='[aria-pressed="true"]'
+                  activeKey={activeBucketKey}
+                  className="rounded-xl bg-lime shadow-sm"
+                />
                 {BUCKETS.map((bucket) => {
                   const active =
                     effectiveStatus === "submitted"
@@ -290,16 +307,18 @@ export function PredictionPanel({
 
                   return (
                     <div key={bucket.value} className="flex flex-col gap-1.5">
-                      <button
+                      <motion.button
                         type="button"
+                        whileTap={canSelectBucket ? { scale: 0.95 } : undefined}
+                        transition={SPRING_POP}
                         aria-pressed={active}
                         disabled={!canSelectBucket}
                         onClick={() => onSelectBucket(bucket.value)}
                         className={cn(
-                          "flex min-h-[68px] flex-col items-center justify-center rounded-xl border px-2 py-2.5 transition-colors duration-150 tabular-nums",
+                          "relative z-10 flex min-h-[68px] flex-col items-center justify-center overflow-hidden rounded-xl border px-2 py-2.5 transition-colors duration-150 tabular-nums",
                           "disabled:cursor-not-allowed disabled:opacity-50",
                           active
-                            ? "border-lime bg-lime text-lime-foreground shadow-sm"
+                            ? "border-lime bg-transparent text-lime-foreground"
                             : "border-foreground/[0.1] bg-surface/80 text-foreground hover:border-border-strong hover:bg-surface"
                         )}
                       >
@@ -316,7 +335,7 @@ export function PredictionPanel({
                         >
                           {bucket.hint}
                         </span>
-                      </button>
+                      </motion.button>
 
                       {/* Dynamic payout readout tied directly to selected pick */}
                       <span

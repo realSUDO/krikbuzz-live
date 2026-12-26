@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { Card } from "@/components/ui/card";
+import { SPRING_POP } from "@/lib/motion";
 import { getBallChipClasses } from "@/components/match-centre/ball-style";
 import type {
   RecentOverSummary,
@@ -31,16 +33,26 @@ export function RecentOvers({
   compact?: boolean;
 }) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const didMountRef = useRef(false);
+  const [initialSeqs] = useState<Set<number>>(
+    () => new Set(overs.flatMap((o) => o.balls.map((b) => b.seq)))
+  );
+
   const maxRuns = Math.max(12, ...overs.map((o) => o.totalRuns));
   const lastOverKey =
     overs.length > 0
       ? `${overs[overs.length - 1].innings}:${overs[overs.length - 1].over}`
       : "";
 
-  // Keep the latest live over in view automatically on mobile horizontal scroll
+  // Snap to latest over on first mount; smooth-scroll only when a new over begins
   useEffect(() => {
     const el = scrollerRef.current;
     if (!el) return;
+    if (!didMountRef.current) {
+      el.scrollLeft = el.scrollWidth;
+      didMountRef.current = true;
+      return;
+    }
     el.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
   }, [lastOverKey]);
 
@@ -133,17 +145,23 @@ export function RecentOvers({
 
                 {/* Breathing room between outcome pills */}
                 <div className="flex items-center gap-1.5">
-                  {over.balls.map((ball) => (
-                    <span
-                      key={ball.seq}
-                      className={cn(
-                        "inline-flex h-7 min-w-7 items-center justify-center rounded-full border px-1.5 font-mono text-[11px] leading-none tabular-nums",
-                        getBallChipClasses(ball)
-                      )}
-                    >
-                      {ball.label}
-                    </span>
-                  ))}
+                  {over.balls.map((ball) => {
+                    const isExisting = initialSeqs.has(ball.seq);
+                    return (
+                      <motion.span
+                        key={ball.seq}
+                        initial={isExisting ? false : { scale: 0.65, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={SPRING_POP}
+                        className={cn(
+                          "inline-flex h-7 min-w-7 items-center justify-center rounded-full border px-1.5 font-mono text-[11px] leading-none tabular-nums",
+                          getBallChipClasses(ball)
+                        )}
+                      >
+                        {ball.label}
+                      </motion.span>
+                    );
+                  })}
                 </div>
 
                 {/* Visual momentum bar scaled to max runs across visible overs */}
@@ -151,12 +169,14 @@ export function RecentOvers({
                   aria-hidden="true"
                   className="h-1 w-full overflow-hidden rounded-full bg-surface-elevated"
                 >
-                  <div
+                  <motion.div
+                    initial={false}
+                    animate={{ width: `${barPct}%` }}
+                    transition={{ type: "spring", stiffness: 220, damping: 28 }}
                     className={cn(
-                      "h-full rounded-full transition-[width] duration-300",
+                      "h-full rounded-full",
                       over.totalRuns >= 12 ? "bg-six" : "bg-lime/65"
                     )}
-                    style={{ width: `${barPct}%` }}
                   />
                 </div>
               </div>

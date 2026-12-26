@@ -272,3 +272,19 @@ Executed deterministically against `apps/api/dist/apps/api/src/domain/cricket.js
 | Six (`--six`) | `#92620A` / soft `#FBF6E6` | `#FBBF24` / soft `rgba(251,191,36,0.14)` |
 | Live (`--live`) | `#166534` / soft `#ECF7F1` | `#34D399` / soft `rgba(52,211,153,0.14)` |
 | Peach / Predict (`--secondary`) | `#8C4B36` / soft `#FCF1EB` | `#FDBA74` / soft `rgba(253,186,116,0.14)` |
+
+---
+
+## 9. Session 6: UI Revamp, Motion, Avatars, Ask Persistence & Sound Design
+
+Completed on branch `feat/ui-revamp` (see [ARCHITECTURE.md](../../ARCHITECTURE.md) for full technical overview):
+
+1. **Dual-Theme Harmony:** Restored soft pastel rainbow cards (sky, periwinkle, peach, mint, butter) in Light Mode while keeping Dark Mode unified blue-slate (`#0F1419` / `#182028`, `#60A5FA` accent, `#34D399` live, red strictly for wickets/errors). Replaced 3-state theme toggle with a crisp 2-state `light <-> dark` toggle using `document.startViewTransition()` (`180ms ease-out`).
+2. **Brand Identity & Graphics:** Replaced placeholder `K` box with minimal **3 stumps + coral flying bail** SVG mark and two-tone **`Krik` / `buzz`** wordmark; regenerated PWA icons (`icon.svg`, `icon-maskable.svg`, `192`, `512`, `maskable`, `apple-touch-icon`, `favicon.ico`). Added inline offline SVG country flags (`team-flag.tsx`) and 6 optimized `800x450` stadium thumbnails (`match-media.ts`).
+3. **Profile Sidebar / Popover & Hot-Loaded Avatars:** Rendered `ProfileMenu` via `createPortal(..., document.body)` matching active viewport (`matchMedia`), showing a full-height slide-over sidebar on mobile PWA and an anchored popover on desktop. Zero-migration numeric avatars (`1..5`) stored in `users.image`, validated via `normalizeAvatarCode()`, preloaded at boot, and served on `PATCH /api/auth/profile`, signup, leaderboard, and chat.
+4. **Framer Motion & Liquid `StretchPill`:** Wrapped app in `<MotionConfig reducedMotion="user">`. Engineered `StretchPill` (`components/ui/stretch-pill.tsx`) using two-speed springs (`SPRING_STRETCH_LEAD` / `SPRING_STRETCH_TRAIL`) and subtle distance-scaled vertical squash across mobile/desktop nav, `SegmentedTabs`, innings switcher, commentary filters, prediction buckets, and auth mode toggle.
+5. **True 5-Slot Chat Quota Ring:** Discord-style grouped chat with optimistic greyed-out `sending...` rows and a real 5-segment circular SVG quota ring around Send (`1..3` blue, `4` amber, `5` red lock + numeric countdown) pinned to fixed slots with `260ms` draw-in, smooth 10s drain + tail fade, and HTTP `429` `Retry-After` syncing.
+6. **Instant Live Tab & Scroll Memory:** Kept mobile Live tab mounted with `hidden`/`block`, memoized commentary grouping/filters, removed mount animation storms on historical balls, replaced `scrollIntoView()` in Chat and Ask AI with inner-container scroll memory, and added per-tab mobile `window.scrollY` restoration.
+7. **Persistent Ask AI + Thinking UI:** Added immediate optimistic question bubble + `AiThinkingBubble` animation; lifted Ask AI state to `MatchCentre` backed by `sessionStorage` (`krikbuzz_ask_history_v1`, max 20 turns/match, cleared on sign-out or `Clear` button).
+8. **Witty Broadcast Commentary:** Upgraded `commentary-agent.ts` with witty, fact-safe broadcast examples (`25 to 85 chars`, zero hallucinated shots/fielders/ducks) and `commentary-worker.ts` with per-match rolling `toneMemory` (`phase`, `streakHint`, last 5 `recentLines`).
+9. **Zero-Download Sound Engine:** Added Web Audio API synthesizer (`apps/web/lib/sound.ts`) unlocked on first user gesture with mute switches in Profile Menu/Sidebar (signed-in) and TopNav (signed-out), persisted in `localStorage` (`krikbuzz_sound_muted`). Plays restrained cues on fresh live `4`, `6`, `W`, over completion, prediction lock/win (`+10`/`+3`), chat send/rate limit, Ask reply, and theme toggle.

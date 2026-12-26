@@ -2,17 +2,32 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   normalizeAvatarCode,
   PROFILE_AVATARS,
   type AvatarCode,
   type PublicUser,
 } from "@krikbuzz/shared";
+import { EASE_OUT_EXPO, SPRING_DRAWER } from "@/lib/motion";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { IconMoon, IconSun, IconUser, IconX } from "@/components/ui/icons";
+import {
+  IconMoon,
+  IconSun,
+  IconUser,
+  IconVolume,
+  IconVolumeOff,
+  IconX,
+} from "@/components/ui/icons";
 import { updateProfileApi } from "@/lib/live-match-client";
+import {
+  isSoundMuted,
+  playSound,
+  subscribeSoundMuted,
+  toggleSoundMuted,
+} from "@/lib/sound";
 import { cn } from "@/lib/utils";
 
 function getCurrentResolvedTheme(): "light" | "dark" {
@@ -72,8 +87,35 @@ export function ProfileMenu({
   const [theme, setTheme] = useState<"light" | "dark">(() =>
     getCurrentResolvedTheme()
   );
+  const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(min-width: 1024px)").matches
+      : false
+  );
   const mobilePanelRef = useRef<HTMLDivElement | null>(null);
   const desktopPanelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return subscribeSoundMuted(setMuted);
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!open || isDesktop) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open, isDesktop]);
 
   useEffect(() => {
     if (!open) return;
@@ -100,7 +142,7 @@ export function ProfileMenu({
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [open, onClose]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (typeof document === "undefined") return null;
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -134,6 +176,11 @@ export function ProfileMenu({
 
   function handleThemeSwitch() {
     setTheme(toggleThemeWithTransition());
+    playSound("theme_switch");
+  }
+
+  function handleSoundSwitch() {
+    setMuted(toggleSoundMuted());
   }
 
   const isDark = theme === "dark";
@@ -312,7 +359,13 @@ export function ProfileMenu({
             {/* Edit Profile Card */}
             <button
               type="button"
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                setDraftName(user.name);
+                setDraftImage(normalizeAvatarCode(user.image ?? null) ?? null);
+                setSaveError(null);
+                setTheme(getCurrentResolvedTheme());
+                setEditing(true);
+              }}
               className="group flex w-full items-center gap-3 rounded-2xl border border-pastel-periwinkle-border bg-pastel-periwinkle p-3.5 text-left transition-colors hover:border-border-strong"
             >
               <span
@@ -370,6 +423,42 @@ export function ProfileMenu({
                 <span className="h-5 w-5 rounded-full bg-surface shadow-xs" />
               </span>
             </button>
+
+            {/* Sound Effects Switch Card */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!muted}
+              onClick={handleSoundSwitch}
+              className="flex w-full items-center gap-3 rounded-2xl border border-pastel-mint-border bg-pastel-mint p-3.5 text-left transition-colors hover:border-border-strong"
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface shadow-xs",
+                  muted ? "text-foreground-subtle" : "text-live"
+                )}
+              >
+                {muted ? <IconVolumeOff size={16} /> : <IconVolume size={16} />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13.5px] font-semibold text-foreground">
+                  Sound Effects
+                </p>
+                <p className="text-[11.5px] text-foreground-muted">
+                  {muted ? "Muted" : "Boundaries, wickets & UI cues"}
+                </p>
+              </div>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors",
+                  !muted ? "bg-live justify-end" : "bg-border-strong justify-start"
+                )}
+              >
+                <span className="h-5 w-5 rounded-full bg-surface shadow-xs" />
+              </span>
+            </button>
           </div>
         )}
       </div>
@@ -393,34 +482,54 @@ export function ProfileMenu({
   );
 
   return createPortal(
-    <>
-      {/* Mobile / PWA full-height right-side slide-over sidebar (< lg) */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Profile menu"
-        className="fixed inset-0 z-[100] flex justify-end bg-black/45 backdrop-blur-xs lg:hidden"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
-        }}
-      >
+    <AnimatePresence>
+      {open && !isDesktop && (
         <div
-          ref={mobilePanelRef}
-          className="kb-drawer-in h-[100dvh] w-[min(86vw,320px)] overflow-hidden border-l border-border bg-surface shadow-2xl"
+          key="profile-mobile-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Profile menu"
+          className="fixed inset-0 z-[100] flex justify-end"
         >
-          {menuBody}
+          <motion.div
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={onClose}
+            className="absolute inset-0 bg-black/45"
+          />
+          <motion.div
+            ref={mobilePanelRef}
+            initial={{ x: "100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "100%" }}
+            transition={SPRING_DRAWER}
+            style={{ willChange: "transform" }}
+            className="relative z-10 h-[100dvh] w-[min(86vw,320px)] overflow-hidden border-l border-border bg-surface shadow-2xl"
+          >
+            {menuBody}
+          </motion.div>
         </div>
-      </div>
+      )}
 
-      {/* Desktop anchored popover callout (lg+) */}
-      <div
-        role="dialog"
-        aria-label="Profile menu"
-        className="fixed top-[62px] right-6 z-[100] hidden w-[332px] overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl lg:block"
-      >
-        <div ref={desktopPanelRef}>{menuBody}</div>
-      </div>
-    </>,
+      {open && isDesktop && (
+        <motion.div
+          key="profile-desktop-popover"
+          role="dialog"
+          aria-label="Profile menu"
+          initial={{ opacity: 0, scale: 0.95, y: -6 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.96, y: -4 }}
+          transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+          style={{ transformOrigin: "top right", willChange: "transform, opacity" }}
+          className="fixed top-[62px] right-6 z-[100] w-[332px] overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+        >
+          <div ref={desktopPanelRef}>{menuBody}</div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
     document.body
   );
 }

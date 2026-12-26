@@ -9,13 +9,23 @@ import {
   IconSparkles,
   IconTrophy,
   IconUser,
+  IconVolume,
+  IconVolumeOff,
 } from "@/components/ui/icons";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { TeamFlag } from "@/components/ui/team-flag";
 import { ConnectionBadge } from "@/components/match-centre/connection-status";
 import { PlayerStats } from "@/components/match-centre/player-stats";
+import { AnimatePresence, motion } from "framer-motion";
 import { ProfileMenu } from "@/components/match-centre/profile-menu";
-import { useState } from "react";
+import { StretchPill } from "@/components/ui/stretch-pill";
+import { useEffect, useRef, useState } from "react";
+import { SPRING_PILL } from "@/lib/motion";
+import {
+  isSoundMuted,
+  subscribeSoundMuted,
+  toggleSoundMuted,
+} from "@/lib/sound";
 import type {
   ConnectionState,
   DesktopNavTab,
@@ -32,17 +42,48 @@ const DESKTOP_NAV_ITEMS: Array<{ id: DesktopNavTab; label: string }> = [
   { id: "leaderboard", label: "Leaderboard" },
 ];
 
-/* ─── Brand Logo ─────────────────────────────────────────────────── */
+/* ─── Brand Logo (Minimal Stumps + Flying Bail Mark) ─── */
 export function BrandLogo() {
   return (
     <span className="inline-flex items-center gap-2 select-none">
-      <span
+      <svg
+        viewBox="0 0 32 32"
+        width={26}
+        height={26}
         aria-hidden="true"
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-lime text-xs font-black text-lime-foreground"
+        className="h-[26px] w-[26px] shrink-0"
       >
-        K
-      </span>
-      <span className="font-display text-xl font-bold tracking-wide text-foreground">
+        <rect x="7" y="11" width="3.2" height="16.5" rx="1.6" className="fill-lime" />
+        <rect x="14.4" y="10" width="3.2" height="17.5" rx="1.6" className="fill-foreground" />
+        <rect
+          x="21.8"
+          y="11.8"
+          width="3.2"
+          height="15.7"
+          rx="1.6"
+          transform="rotate(8 23.4 27.5)"
+          className="fill-lime"
+        />
+        <rect
+          x="6.8"
+          y="7.4"
+          width="8.4"
+          height="2.1"
+          rx="1.05"
+          transform="rotate(-9 11 8.45)"
+          className="fill-foreground"
+        />
+        <rect
+          x="18.2"
+          y="4.4"
+          width="8.8"
+          height="2.1"
+          rx="1.05"
+          transform="rotate(25 22.6 5.45)"
+          className="fill-wicket"
+        />
+      </svg>
+      <span className="font-display text-[21px] font-bold leading-none tracking-[0.015em] text-foreground">
         Krik<span className="text-lime">buzz</span>
       </span>
     </span>
@@ -72,9 +113,18 @@ export function TopNav({
   onSignOut: () => void;
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
+  const [soundMuted, setSoundMuted] = useState<boolean>(false);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
   // Show connection status in TopNav only when degraded (avoids duplicate LIVE badge)
   const showConnectionBadge = connectionState !== "live";
   void matchStatus;
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      setSoundMuted(isSoundMuted());
+    });
+    return subscribeSoundMuted(setSoundMuted);
+  }, []);
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur-md">
@@ -89,7 +139,18 @@ export function TopNav({
             <BrandLogo />
           </button>
 
-          <nav aria-label="Primary navigation" className="hidden lg:flex">
+          <nav
+            ref={desktopNavRef}
+            aria-label="Primary navigation"
+            className="relative hidden lg:flex"
+          >
+            <StretchPill
+              containerRef={desktopNavRef}
+              activeSelector='[aria-current="page"]'
+              activeKey={desktopTab}
+              mode="underline"
+              className="h-[2px] rounded-full bg-lime"
+            />
             {DESKTOP_NAV_ITEMS.map((item) => {
               const active = desktopTab === item.id;
               return (
@@ -106,12 +167,6 @@ export function TopNav({
                   )}
                 >
                   {item.label}
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-3.5 bottom-0 h-[2px] bg-lime"
-                    />
-                  )}
                 </button>
               );
             })}
@@ -124,7 +179,21 @@ export function TopNav({
             <ConnectionBadge state={connectionState} compact />
           )}
 
-          {!currentUser && <ThemeToggle />}
+          {!currentUser && (
+            <>
+              <button
+                type="button"
+                onClick={() => setSoundMuted(toggleSoundMuted())}
+                aria-label={soundMuted ? "Unmute sound effects" : "Mute sound effects"}
+                aria-pressed={!soundMuted}
+                title={soundMuted ? "Unmute sounds" : "Mute sounds"}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-foreground-muted transition-colors hover:border-border-strong hover:text-foreground"
+              >
+                {soundMuted ? <IconVolumeOff size={14} /> : <IconVolume size={14} />}
+              </button>
+              <ThemeToggle />
+            </>
+          )}
 
           {currentUser ? (
             <button
@@ -159,7 +228,7 @@ export function TopNav({
         </div>
       </div>
 
-      {currentUser && profileOpen && (
+      {currentUser && (
         <ProfileMenu
           user={currentUser}
           authToken={authToken}
@@ -236,10 +305,21 @@ export function MobileScoreStrip({
             <span className="text-xs font-bold uppercase tracking-wider text-lime">
               {innings.battingTeam.code}
             </span>
-            <span className="score-display text-[32px] font-bold leading-[0.95] text-foreground">
-              {innings.score.runs}
-              <span className="mx-0.5 text-[22px] font-semibold text-foreground-subtle">/</span>
-              {innings.score.wickets}
+            <span className="score-display inline-flex items-baseline text-[32px] font-bold leading-[0.95] text-foreground">
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span
+                  key={`${innings.score.runs}-${innings.score.wickets}`}
+                  initial={{ y: 6, opacity: 0.45 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: -6, opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="inline-flex items-baseline"
+                >
+                  {innings.score.runs}
+                  <span className="mx-0.5 text-[22px] font-semibold text-foreground-subtle">/</span>
+                  {innings.score.wickets}
+                </motion.span>
+              </AnimatePresence>
             </span>
             <span className="text-xs font-medium text-foreground-muted tabular-nums">
               ({innings.score.overs})
@@ -346,59 +426,68 @@ export function MobileScoreStrip({
         )}
       </button>
 
-      {/* Expandable Scorecard drawer seamlessly inside the same pinned player */}
-      {expanded && (
-        <div
-          id="mobile-scorecard-drawer"
-          className="kb-scroll max-h-[62vh] overflow-y-auto border-t border-hairline bg-pastel-sky shadow-md"
-        >
-          {/* Compact match meta + innings switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2">
-            <p className="min-w-0 truncate text-[11px] text-foreground-muted">
-              {match.venue || match.series}
-              {match.toss ? ` · ${match.toss}` : ""}
-            </p>
+      {/* Expandable Scorecard drawer with smooth AnimatePresence reveal */}
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            id="mobile-scorecard-drawer"
+            key="mobile-drawer"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden border-t border-hairline bg-pastel-sky shadow-md"
+          >
+            <div className="kb-scroll max-h-[62vh] overflow-y-auto">
+              {/* Compact match meta + innings switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2">
+                <p className="min-w-0 truncate text-[11px] text-foreground-muted">
+                  {match.venue || match.series}
+                  {match.toss ? ` · ${match.toss}` : ""}
+                </p>
 
-            {inningsList.length > 1 && (
-              <div
-                role="tablist"
-                aria-label="Select innings"
-                className="inline-flex rounded-lg border border-foreground/[0.08] bg-foreground/[0.04] p-0.5"
-              >
-                {inningsList.map((inn) => {
-                  const active = inn.innings === selectedInnings;
-                  return (
-                    <button
-                      key={inn.innings}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => onSelectInnings(inn.innings)}
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-[10px] font-semibold transition-colors tabular-nums",
-                        active
-                          ? "bg-surface text-foreground shadow-xs"
-                          : "text-foreground-muted"
-                      )}
-                    >
-                      <TeamFlag code={inn.battingTeam.code} size="xs" className="h-[11px] w-[16px]" />
-                      {inn.battingTeam.code} {inn.score.runs}/{inn.score.wickets}
-                    </button>
-                  );
-                })}
+                {inningsList.length > 1 && (
+                  <div
+                    role="tablist"
+                    aria-label="Select innings"
+                    className="inline-flex rounded-lg border border-foreground/[0.08] bg-foreground/[0.04] p-0.5"
+                  >
+                    {inningsList.map((inn) => {
+                      const active = inn.innings === selectedInnings;
+                      return (
+                        <button
+                          key={inn.innings}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => onSelectInnings(inn.innings)}
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-[10px] font-semibold transition-colors tabular-nums",
+                            active
+                              ? "bg-surface text-foreground shadow-xs"
+                              : "text-foreground-muted"
+                          )}
+                        >
+                          <TeamFlag code={inn.battingTeam.code} size="xs" className="h-[11px] w-[16px]" />
+                          {inn.battingTeam.code} {inn.score.runs}/{inn.score.wickets}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          <PlayerStats
-            innings={selectedInnSummary}
-            viewState={viewState}
-            onRetry={onRetry}
-            defaultFull
-            embedded
-          />
-        </div>
-      )}
+              <PlayerStats
+                innings={selectedInnSummary}
+                viewState={viewState}
+                onRetry={onRetry}
+                defaultFull
+                embedded
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -423,43 +512,60 @@ export function MobileTabBar({
   value: MobileNavTab;
   onChange: (next: MobileNavTab) => void;
 }) {
+  const navListRef = useRef<HTMLUListElement | null>(null);
+
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-background via-background/60 to-transparent px-4 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
       <nav
         aria-label="Mobile navigation"
         className="pointer-events-auto w-full max-w-[332px] rounded-full border border-border-strong bg-surface-elevated/95 shadow-[0_10px_28px_rgba(0,0,0,0.22)] ring-1 ring-foreground/[0.06] backdrop-blur-md"
       >
-        <ul className="grid grid-cols-4 items-center px-1.5 py-1">
+        <ul
+          ref={navListRef}
+          className="relative grid grid-cols-4 items-center px-1.5 py-1"
+        >
+          <StretchPill
+            containerRef={navListRef}
+            activeSelector='[aria-current="page"]'
+            activeKey={value}
+            className="rounded-full bg-lime-soft ring-1 ring-lime-border"
+          />
           {MOBILE_TABS.map((tab) => {
             const active = tab.value === value;
             const isLiveActive = active && tab.value === "feed";
             return (
               <li key={tab.value}>
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.93 }}
+                  transition={SPRING_PILL}
                   onClick={() => onChange(tab.value)}
                   aria-label={tab.label}
                   aria-current={active ? "page" : undefined}
                   title={tab.label}
                   className={cn(
-                    "mx-auto flex h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full transition-colors duration-150",
+                    "relative z-10 mx-auto flex h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full transition-colors duration-150",
                     active
-                      ? "bg-lime-soft text-lime ring-1 ring-lime-border"
+                      ? "text-lime"
                       : "text-foreground-muted hover:text-foreground"
                   )}
                 >
-                  <span className={cn(isLiveActive && "text-wicket")}>
+                  <motion.span
+                    animate={active ? { scale: 1.06 } : { scale: 1 }}
+                    transition={SPRING_PILL}
+                    className={cn("relative z-10", isLiveActive && "text-wicket")}
+                  >
                     {tab.icon}
-                  </span>
+                  </motion.span>
                   <span
                     className={cn(
-                      "text-[10px] font-semibold leading-none tracking-tight",
+                      "relative z-10 text-[10px] font-semibold leading-none tracking-tight",
                       isLiveActive && "text-wicket"
                     )}
                   >
                     {tab.shortLabel}
                   </span>
-                </button>
+                </motion.button>
               </li>
             );
           })}
