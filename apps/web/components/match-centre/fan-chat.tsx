@@ -698,7 +698,7 @@ export function FanChat({
   const canSend = Boolean(draft.trim()) && !quota.isRateLimited;
 
   const innerBody = (
-    <div className="flex flex-col">
+    <div className={cn("flex flex-col", !embedded && "min-h-0 flex-1")}>
       {embedded && showMatchPicker && headerStrip}
 
       {viewState === "loading" && (
@@ -713,7 +713,7 @@ export function FanChat({
       )}
       {(viewState === "empty" ||
         (viewState === "ready" && displayMessages.length === 0)) && (
-        <div className="p-4">
+        <div className={cn("p-4", !embedded && "flex-1")}>
           <SectionEmpty
             title="Quiet in here"
             description="Say hello to get the chat going."
@@ -732,7 +732,7 @@ export function FanChat({
           aria-live="polite"
           className={cn(
             "kb-scroll overflow-y-auto overscroll-contain px-3 py-2.5",
-            embedded ? "h-[320px]" : "h-[min(56dvh,420px)]"
+            embedded ? "h-[320px]" : "min-h-0 flex-1"
           )}
         >
           <AnimatePresence initial={false}>
@@ -856,7 +856,7 @@ export function FanChat({
 
       {/* Sleek bottom composer bar with circular countdown ring around Send */}
       {viewState === "ready" && (
-        <div className="border-t border-hairline p-2.5">
+        <div className="shrink-0 border-t border-hairline p-2.5">
           {isOffline ? (
             <div className="flex items-center justify-center gap-1.5 py-1 text-xs text-foreground-muted">
               <IconWifiOff size={13} className="shrink-0 text-offline" />
@@ -919,8 +919,8 @@ export function FanChat({
   if (embedded) return innerBody;
 
   return (
-    <Card tone="mint" className="overflow-hidden">
-      {headerStrip}
+    <Card tone="mint" className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="shrink-0">{headerStrip}</div>
       {innerBody}
     </Card>
   );

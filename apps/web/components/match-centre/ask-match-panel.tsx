@@ -390,7 +390,7 @@ export function AskMatchPanel({
   );
 
   const innerBody = (
-    <div className="flex flex-col">
+    <div className={cn("flex flex-col", !embedded && "min-h-0 flex-1")}>
       {embedded && showMatchPicker && headerStrip}
       {embedded && !showMatchPicker && history.length > 0 && !isLoading && (
         <div className="flex items-center justify-between border-b border-hairline px-3.5 py-1.5">
@@ -426,7 +426,7 @@ export function AskMatchPanel({
             aria-live="polite"
             className={cn(
               "kb-scroll flex flex-col gap-3 overflow-y-auto overscroll-contain px-3.5 py-3",
-              embedded ? "h-[320px]" : "min-h-[180px] max-h-[54dvh]"
+              embedded ? "h-[320px]" : "min-h-0 flex-1"
             )}
           >
             {/* Empty state: crisp 2-column tappable prompt cards */}
@@ -559,7 +559,7 @@ export function AskMatchPanel({
           </div>
 
           {/* Sleek bottom composer bar */}
-          <div className="border-t border-hairline p-2.5">
+          <div className="shrink-0 border-t border-hairline p-2.5">
             {isOffline ? (
               <div className="flex items-center justify-center gap-1.5 py-1 text-xs text-foreground-muted">
                 <IconWifiOff size={13} className="shrink-0 text-offline" />
@@ -614,8 +614,8 @@ export function AskMatchPanel({
   if (embedded) return innerBody;
 
   return (
-    <Card tone="periwinkle" className="overflow-hidden">
-      {headerStrip}
+    <Card tone="periwinkle" className="flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="shrink-0">{headerStrip}</div>
       {innerBody}
     </Card>
   );

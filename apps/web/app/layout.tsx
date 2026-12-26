@@ -52,6 +52,7 @@ export const viewport: Viewport = {
     { media: "(prefers-color-scheme: dark)", color: "#0F1419" },
   ],
   colorScheme: "light dark",
+  interactiveWidget: "resizes-content",
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var p=localStorage.getItem('krikbuzz_theme');var t=(p==='light'||p==='dark')?p:'dark';document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='dark';}})();`;

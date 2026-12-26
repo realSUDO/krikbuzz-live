@@ -192,22 +192,28 @@ export function MatchCentre() {
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const [logoTriggerKey, setLogoTriggerKey] = useState(1);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [mobileViewportHeight, setMobileViewportHeight] = useState<number | null>(null);
 
-  // Collapse bottom nav + excess bottom padding when mobile virtual keyboard opens
+  // Track visualViewport height & soft keyboard state for iOS + Android PWA Chat/Ask pinning
   useEffect(() => {
     if (typeof window === "undefined") return;
     const vv = window.visualViewport;
     if (!vv) return;
 
     const update = () => {
-      // If visual viewport shrinks significantly below layout viewport, soft keyboard is open
-      const isKb = window.innerHeight - vv.height > 120;
+      const isMobile = !window.matchMedia("(min-width: 1024px)").matches;
+      const isKb = isMobile && window.innerHeight - vv.height > 120;
       setKeyboardOpen(isKb);
+      setMobileViewportHeight(isKb ? Math.round(vv.height) : null);
     };
 
     update();
     vv.addEventListener("resize", update);
-    return () => vv.removeEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
   }, []);
 
   const liveMatch = useLiveMatch(
@@ -795,8 +801,22 @@ export function MatchCentre() {
     [matchCards, activeMatchId]
   );
 
+  const isMobileComposerTab = mobileTab === "fans" || mobileTab === "ask";
+
   return (
-    <div className="flex min-h-screen flex-col">
+    <div
+      style={
+        isMobileComposerTab && mobileViewportHeight
+          ? { height: `${mobileViewportHeight}px` }
+          : undefined
+      }
+      className={cn(
+        "flex flex-col",
+        isMobileComposerTab
+          ? "h-[100dvh] overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible"
+          : "min-h-screen"
+      )}
+    >
       {/* Screen-reader live region for score & reconnect updates */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcementText}
@@ -842,12 +862,22 @@ export function MatchCentre() {
         id="main-content"
         className={cn(
           "mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 sm:px-6 lg:py-6 lg:pb-10",
-          keyboardOpen && (mobileTab === "fans" || mobileTab === "ask")
-            ? "pb-2"
+          isMobileComposerTab
+            ? cn(
+                "flex min-h-0 flex-col pt-2.5",
+                keyboardOpen
+                  ? "pb-2"
+                  : "pb-[calc(4.75rem+env(safe-area-inset-bottom))]"
+              )
             : "pb-28"
         )}
       >
-        <div className="space-y-4 lg:space-y-5">
+        <div
+          className={cn(
+            "space-y-4 lg:space-y-5",
+            isMobileComposerTab && "flex min-h-0 flex-1 flex-col space-y-2.5 lg:block lg:space-y-5"
+          )}
+        >
           {/* Connection degradation banner (Reconnecting / Offline / Stale) */}
           <ConnectionBanner
             state={connectionState}
@@ -1191,7 +1221,12 @@ export function MatchCentre() {
           </div>
 
           {/* ================= MOBILE VIEW (< lg) ================= */}
-          <div className="space-y-4 lg:hidden">
+          <div
+            className={cn(
+              "lg:hidden",
+              isMobileComposerTab ? "flex min-h-0 flex-1 flex-col" : "space-y-4"
+            )}
+          >
             {mobileTab === "feed" && !mobileShowLiveDetail && (
               <MatchFeed
                 matches={matchCards}
