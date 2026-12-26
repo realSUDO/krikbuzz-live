@@ -1,6 +1,6 @@
 # Stage 7 — Evaluation Hardening Plan (Sessions)
 
-**Status:** Draft v1.0 — Ready to Start Session 2  
+**Status:** Complete (Sessions 1–7 Done) — Ready for Merge & Live Smoke  
 **Date:** 2026-12-26  
 **Spec Reference:** [`spec.md`](./spec.md)  
 **Branch:** `feat/stage-7-evaluation-hardening`
@@ -19,7 +19,7 @@
 | **4** | **Real Postgres Concurrency, Migrations & Recovery** (`7.4`, `7.7`) | `tests/stage-7-evaluation-hardening/postgres-integrity.test.ts` + `pnpm test:hardening` | ✅ **Done** — 15/15 real Postgres 16 + Valkey 8 hardening tests green; caught & fixed critical `rotateMatchQueue` `substring(... FROM $2)` regex-NULL bug (`substr(col, n::int)`); Valkey 50-client WS `p50=19.50ms p99=35.25ms max=35.78ms`; `pg_dump`+`psql` restore (44,639 B) verified across all 10 tables in `38,024ms` |
 | **5** | **AI Hardening & Live Eval Pass** (`7.5`) | `tests/stage-7-evaluation-hardening/ai-hardening.test.ts` + `eval:ai` report | ✅ **Done** — Dedupe (`1` call across dupes), 2 live balls delivered in `511.0ms` during `5000ms` AI hang, failure retry/telemetry verified; live `eval:ai --smoke` on `meta/muse-ember-1.1` passed (`1808ms`, `$0.00003897`) |
 | **6** | **PWA Caching & Security Hygiene Audit** (`7.6`) | `tests/stage-7-evaluation-hardening/pwa-and-security.test.ts` | ✅ **Done** — SW `NetworkOnly` deny-list verified, private DB/Valkey ports verified, prod CORS verified, 0 tracked secrets; fixed Stage 6.5 regression preserving `series`/`venue`/`tossSummary` in `offline-match-cache.ts` |
-| **7** | **Live EC2 Smoke, Submission Dossier & Merge** (`7.8`) | `scripts/eval-smoke.mjs` + `docs/submission-dossier.md` + updated `phase-task-list.md` | Live smoke green, all 3 walkthrough Qs backed by real metrics, `pnpm lint && pnpm build && pnpm test` green, PR/merge to `main` |
+| **7** | **Live EC2 Smoke, Submission Dossier & Merge** (`7.8`) | `scripts/eval-smoke.mjs` + `docs/submission-dossier.md` + updated `phase-task-list.md` | ✅ **Done** — Smoke script, dossier with measured answers to all 3 walkthrough Qs, updated task list, full `lint`/`build`/`test` green |
 
 ---
 

@@ -1,6 +1,6 @@
 # Stage 7 — Evaluation Hardening Specification
 
-**Status:** Draft v1.0 — Ready for Session 1 Review & Execution  
+**Status:** Complete v1.0 — Verified & Ready for Merge / Live EC2 Smoke  
 **Date:** 2026-12-26  
 **Phase:** Stage 7 (Final pre-submission hardening phase)  
 **Branch:** `feat/stage-7-evaluation-hardening` (branched from `main` at `f55c91d`)  
