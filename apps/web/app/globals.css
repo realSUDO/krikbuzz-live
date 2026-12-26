@@ -4,78 +4,218 @@
   color-scheme: light;
 
   /* ══════════════════════════════════════════════════════════════════
-     Cricbuzz Pastel — phone-first rounded minimal design system
-     Cool blue-tinted daylight surfaces + multi-pastel card accents
-     Crisp tabular score typography
+     Stage 6.5 — Dual Theme (UQ-65-01)
+     Light: Whisper-soft pastel rainbow (airy, calm, zero nesting)
+     Dark (< lg): True OLED Green-Black with elevated tinted cards
+     Dark (>= lg): Softer Charcoal-Forest with elevated tinted cards
   ══════════════════════════════════════════════════════════════════ */
 
-  /* ── Page surfaces ── */
-  --background:        #F8F9FF;   /* cool blue-tinted daylight           */
-  --surface:           #FFFFFF;   /* pure white card                     */
-  --surface-elevated:  #EEF1FB;   /* slightly deeper for section headers */
-  --surface-sunken:    #F3F5FD;   /* inner wells, table rows             */
+  /* ── Page surfaces (Light Mode) ── */
+  --background:        #FAFBFD;
+  --surface:           #FFFFFF;
+  --surface-elevated:  #F1F4F9;
+  --surface-sunken:    #F5F7FB;
 
   /* ── Typography ── */
-  --foreground:        #0D1B2A;   /* near-black navy                     */
-  --foreground-muted:  #3D5166;   /* mid blue-slate                      */
-  --foreground-subtle: #8899AA;   /* soft blue-gray                      */
+  --foreground:        #111827;
+  --foreground-muted:  #475569;
+  --foreground-subtle: #64748B;
 
-  /* ── Borders ── */
-  --border:            #E0E5F2;   /* hairline                            */
-  --border-strong:     #C8D2E8;   /* visible rule                        */
+  /* ── Borders & hairlines ── */
+  --border:            #E3E7F0;
+  --border-strong:     #CBD3E1;
+  --hairline:          rgba(17, 24, 39, 0.08);
 
-  /* ── Primary (cerulean navy) ── */
-  --accent:            #00437E;
-  --accent-hover:      #003368;
+  /* ── Primary accent (deep slate-blue in light mode) ── */
+  --accent:            #0F4C81;
+  --accent-hover:      #0B3B65;
   --accent-fg:         #FFFFFF;
-  --accent-soft:       #DCEEFF;   /* pastel sky — live matches           */
-  --accent-soft-hover: #C6E5FF;
-  --accent-border:     #96C8F5;
+  --accent-soft:       #EBF2F8;
+  --accent-soft-hover: #DCE8F3;
+  --accent-border:     #B8CEE2;
 
-  /* ── Pastel spectrum (card fills) ── */
-  --pastel-sky:        #DCEEFF;   /* primary — live / active             */
-  --pastel-periwinkle: #E4E6FF;   /* boundary 4s                         */
-  --pastel-mint:       #D6F5E3;   /* green / live dot                    */
-  --pastel-peach:      #FFE6D6;   /* secondary / leather ball            */
-  --pastel-butter:     #FFF2CC;   /* six 6s / gold                       */
-  --pastel-rose:       #FFE0E9;   /* wicket                              */
+  /* ── Whisper-soft pastel rainbow spectrum ── */
+  --pastel-sky:               #EEF5FC;
+  --pastel-sky-border:        #D4E4F4;
+  --pastel-periwinkle:        #F1F2FC;
+  --pastel-periwinkle-border: #D9DDF5;
+  --pastel-mint:              #ECF7F1;
+  --pastel-mint-border:       #CBE6D7;
+  --pastel-peach:             #FCF1EB;
+  --pastel-peach-border:      #F0D7CA;
+  --pastel-butter:            #FBF6E6;
+  --pastel-butter-border:     #EFE2BC;
+  --pastel-rose:              #FCEEEF;
+  --pastel-rose-border:       #F2CDD2;
 
   /* ── Semantic accent colours ── */
-  --live:              #1A7A45;
+  --live:              #166534;
   --live-soft:         var(--pastel-mint);
-  --live-border:       #7DD4A5;
+  --live-border:       #B8DFC6;
 
   --wicket:            #B91C1C;
   --wicket-soft:       var(--pastel-rose);
-  --wicket-border:     #F5A0B0;
+  --wicket-border:     #F5C2C2;
 
-  --boundary:          #2D4AAB;
+  --boundary:          #3751A0;
   --boundary-soft:     var(--pastel-periwinkle);
-  --boundary-border:   #9EA8F0;
+  --boundary-border:   #CBD2F2;
 
-  --six:               #9A6500;
+  --six:               #92620A;
   --six-soft:          var(--pastel-butter);
-  --six-border:        #EDD070;
+  --six-border:        #F0DFA8;
 
   /* ── Connection states ── */
-  --status-reconnecting:      #9A6500;
-  --status-reconnecting-soft: var(--pastel-butter);
-  --status-offline:           #64748B;
-  --status-offline-soft:      #EEF1FB;
-  --status-stale:             #9A3412;
-  --status-stale-soft:        var(--pastel-peach);
+  --status-reconnecting:        #92620A;
+  --status-reconnecting-soft:   var(--pastel-butter);
+  --status-reconnecting-border: var(--six-border);
+  --status-offline:             #475569;
+  --status-offline-soft:        #EFF2F7;
+  --status-offline-border:      #CBD3E1;
+  --status-stale:               #8C4B36;
+  --status-stale-soft:          var(--pastel-peach);
+  --status-stale-border:        #E7C8BA;
 
-  /* ── Secondary (leather / peach) ── */
-  --secondary:         #9A442D;
+  /* ── Secondary (terracotta / peach) ── */
+  --secondary:         #8C4B36;
   --secondary-soft:    var(--pastel-peach);
-  --secondary-border:  #F5B090;
+  --secondary-border:  #E7C8BA;
 
-  /* ── Radii — generous per spec ── */
-  --radius-sm:   0.5rem;    /*  8px */
-  --radius-md:   0.875rem;  /* 14px */
-  --radius-lg:   1.25rem;   /* 20px */
-  --radius-xl:   1.5rem;    /* 24px */
+  /* ── Radii ── */
+  --radius-sm:   0.5rem;
+  --radius-md:   0.75rem;
+  --radius-lg:   1rem;
+  --radius-xl:   1.25rem;
   --radius-pill: 9999px;
+}
+
+/* ── Dark Mode: SofaScore / Apple Sports — Slate + Soft Sky ── */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background:        #0F1419;
+  --surface:           #182028;
+  --surface-elevated:  #202A35;
+  --surface-sunken:    #141A21;
+
+  --foreground:        #F1F5F9;
+  --foreground-muted:  #94A3B8;
+  --foreground-subtle: #758496;
+
+  --border:            #2B3642;
+  --border-strong:     #3A4858;
+  --hairline:          rgba(241, 245, 249, 0.08);
+
+  /* Calm sky-blue accent (zero neon halation) */
+  --accent:            #60A5FA;
+  --accent-hover:      #7DB8FC;
+  --accent-fg:         #0B1220;
+  --accent-soft:       rgba(96, 165, 250, 0.14);
+  --accent-soft-hover: rgba(96, 165, 250, 0.22);
+  --accent-border:     rgba(96, 165, 250, 0.34);
+
+  /* Clean unified slate cards + subtle colored border identity (zero dark mud) */
+  --pastel-sky:               #182028;
+  --pastel-sky-border:        rgba(96, 165, 250, 0.28);
+  --pastel-periwinkle:        #182028;
+  --pastel-periwinkle-border: rgba(129, 140, 248, 0.28);
+  --pastel-mint:              #182028;
+  --pastel-mint-border:       rgba(52, 211, 153, 0.28);
+  --pastel-peach:             #182028;
+  --pastel-peach-border:      rgba(251, 146, 60, 0.28);
+  --pastel-butter:            #182028;
+  --pastel-butter-border:     rgba(251, 191, 36, 0.28);
+  --pastel-rose:              #26191D;
+  --pastel-rose-border:       rgba(248, 113, 113, 0.36);
+
+  --live:              #34D399;
+  --live-soft:         rgba(52, 211, 153, 0.14);
+  --live-border:       rgba(52, 211, 153, 0.34);
+
+  --wicket:            #F87171;
+  --wicket-soft:       rgba(248, 113, 113, 0.15);
+  --wicket-border:     rgba(248, 113, 113, 0.38);
+
+  --boundary:          #93C5FD;
+  --boundary-soft:     rgba(147, 197, 253, 0.14);
+  --boundary-border:   rgba(147, 197, 253, 0.34);
+
+  --six:               #FBBF24;
+  --six-soft:          rgba(251, 191, 36, 0.14);
+  --six-border:        rgba(251, 191, 36, 0.34);
+
+  --status-reconnecting:        #FBBF24;
+  --status-reconnecting-soft:   rgba(251, 191, 36, 0.14);
+  --status-reconnecting-border: rgba(251, 191, 36, 0.34);
+  --status-offline:             #94A3B8;
+  --status-offline-soft:        #202A35;
+  --status-offline-border:      #3A4858;
+  --status-stale:               #FDBA74;
+  --status-stale-soft:          rgba(253, 186, 116, 0.14);
+  --status-stale-border:        rgba(253, 186, 116, 0.34);
+
+  --secondary:         #FDBA74;
+  --secondary-soft:    rgba(253, 186, 116, 0.14);
+  --secondary-border:  rgba(253, 186, 116, 0.34);
+}
+
+/* Fallback if JS is disabled and OS prefers dark */
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    color-scheme: dark;
+    --background: #0F1419;
+    --surface: #182028;
+    --surface-elevated: #202A35;
+    --surface-sunken: #141A21;
+    --foreground: #F1F5F9;
+    --foreground-muted: #94A3B8;
+    --foreground-subtle: #758496;
+    --border: #2B3642;
+    --border-strong: #3A4858;
+    --hairline: rgba(241, 245, 249, 0.08);
+    --accent: #60A5FA;
+    --accent-hover: #7DB8FC;
+    --accent-fg: #0B1220;
+    --accent-soft: rgba(96, 165, 250, 0.14);
+    --accent-soft-hover: rgba(96, 165, 250, 0.22);
+    --accent-border: rgba(96, 165, 250, 0.34);
+    --pastel-sky: #182028;
+    --pastel-sky-border: rgba(96, 165, 250, 0.28);
+    --pastel-periwinkle: #182028;
+    --pastel-periwinkle-border: rgba(129, 140, 248, 0.28);
+    --pastel-mint: #182028;
+    --pastel-mint-border: rgba(52, 211, 153, 0.28);
+    --pastel-peach: #182028;
+    --pastel-peach-border: rgba(251, 146, 60, 0.28);
+    --pastel-butter: #182028;
+    --pastel-butter-border: rgba(251, 191, 36, 0.28);
+    --pastel-rose: #26191D;
+    --pastel-rose-border: rgba(248, 113, 113, 0.36);
+    --live: #34D399;
+    --live-soft: rgba(52, 211, 153, 0.14);
+    --live-border: rgba(52, 211, 153, 0.34);
+    --wicket: #F87171;
+    --wicket-soft: rgba(248, 113, 113, 0.15);
+    --wicket-border: rgba(248, 113, 113, 0.38);
+    --boundary: #93C5FD;
+    --boundary-soft: rgba(147, 197, 253, 0.14);
+    --boundary-border: rgba(147, 197, 253, 0.34);
+    --six: #FBBF24;
+    --six-soft: rgba(251, 191, 36, 0.14);
+    --six-border: rgba(251, 191, 36, 0.34);
+    --status-reconnecting: #FBBF24;
+    --status-reconnecting-soft: rgba(251, 191, 36, 0.14);
+    --status-reconnecting-border: rgba(251, 191, 36, 0.34);
+    --status-offline: #94A3B8;
+    --status-offline-soft: #202A35;
+    --status-offline-border: #3A4858;
+    --status-stale: #FDBA74;
+    --status-stale-soft: rgba(253, 186, 116, 0.14);
+    --status-stale-border: rgba(253, 186, 116, 0.34);
+    --secondary: #FDBA74;
+    --secondary-soft: rgba(253, 186, 116, 0.14);
+    --secondary-border: rgba(253, 186, 116, 0.34);
+  }
 }
 
 @theme inline {
@@ -90,12 +230,13 @@
 
   --color-border:        var(--border);
   --color-border-strong: var(--border-strong);
+  --color-hairline:      var(--hairline);
 
-  /* "lime" = primary navy so all existing classnames keep working */
+  /* Accent alias keeps existing utility names working across both themes */
   --color-lime:            var(--accent);
   --color-lime-hover:      var(--accent-hover);
   --color-lime-foreground: var(--accent-fg);
-  --color-lime-soft:       var(--pastel-sky);
+  --color-lime-soft:       var(--accent-soft);
   --color-lime-border:     var(--accent-border);
 
   --color-secondary:        var(--secondary);
@@ -118,23 +259,33 @@
   --color-six-soft:   var(--six-soft);
   --color-six-border: var(--six-border);
 
-  --color-reconnecting:      var(--status-reconnecting);
-  --color-reconnecting-soft: var(--status-reconnecting-soft);
-  --color-offline:           var(--status-offline);
-  --color-offline-soft:      var(--status-offline-soft);
-  --color-stale:             var(--status-stale);
-  --color-stale-soft:        var(--status-stale-soft);
+  --color-reconnecting:        var(--status-reconnecting);
+  --color-reconnecting-soft:   var(--status-reconnecting-soft);
+  --color-reconnecting-border: var(--status-reconnecting-border);
+  --color-offline:             var(--status-offline);
+  --color-offline-soft:        var(--status-offline-soft);
+  --color-offline-border:      var(--status-offline-border);
+  --color-stale:               var(--status-stale);
+  --color-stale-soft:          var(--status-stale-soft);
+  --color-stale-border:        var(--status-stale-border);
 
-  /* Pastel fills — directly usable as bg-pastel-* */
-  --color-pastel-sky:        var(--pastel-sky);
-  --color-pastel-periwinkle: var(--pastel-periwinkle);
-  --color-pastel-mint:       var(--pastel-mint);
-  --color-pastel-peach:      var(--pastel-peach);
-  --color-pastel-butter:     var(--pastel-butter);
-  --color-pastel-rose:       var(--pastel-rose);
+  /* Whisper-soft pastel rainbow fills & borders */
+  --color-pastel-sky:               var(--pastel-sky);
+  --color-pastel-sky-border:        var(--pastel-sky-border);
+  --color-pastel-periwinkle:        var(--pastel-periwinkle);
+  --color-pastel-periwinkle-border: var(--pastel-periwinkle-border);
+  --color-pastel-mint:              var(--pastel-mint);
+  --color-pastel-mint-border:       var(--pastel-mint-border);
+  --color-pastel-peach:             var(--pastel-peach);
+  --color-pastel-peach-border:      var(--pastel-peach-border);
+  --color-pastel-butter:            var(--pastel-butter);
+  --color-pastel-butter-border:     var(--pastel-butter-border);
+  --color-pastel-rose:              var(--pastel-rose);
+  --color-pastel-rose-border:       var(--pastel-rose-border);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans:    var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-barlow-condensed), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono:    var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
@@ -143,12 +294,19 @@
   html, body {
     background-color: var(--background);
     color: var(--foreground);
-    overflow-x: clip;
   }
 
   body {
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3 {
+    letter-spacing: -0.02em;
   }
 
   :focus-visible {
@@ -159,6 +317,18 @@
 }
 
 .tabular-nums { font-variant-numeric: tabular-nums; }
+
+/* Broadcast condensed display numerals (Barlow Condensed, tabular) */
+.score-display {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
 
 /* Thin scrollbars */
 .kb-scroll {
@@ -172,7 +342,7 @@
   border-radius: 9999px;
 }
 
-/* Hide scrollbar for filter pills */
+/* Hide scrollbar for horizontal strips */
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 

@@ -25,7 +25,7 @@ import {
 
 const AUTH_TOKEN_KEY = "krikbuzz_auth_token";
 const DEFAULT_MATCH_ID = "demo";
-const INTERVAL_OPTIONS = [500, 1000, 2000, 2500, 3000];
+const INTERVAL_OPTIONS = [500, 1000, 2000, 2500, 2999, 3000];
 
 const IDLE_TIMEOUT_LABELS: Record<number, string> = {
   60_000: "1 min",
@@ -87,7 +87,7 @@ export function AdminDashboard() {
   const [status, setStatus] = useState<AdminMatchStatusResponse | null>(null);
   const [matchDetail, setMatchDetail] = useState<MatchDetailResponse | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
-  const [intervalMs, setIntervalMs] = useState<number>(2500);
+  const [intervalMs, setIntervalMs] = useState<number>(2999);
   const [autoIdleStopMs, setAutoIdleStopMs] = useState<number>(1_200_000);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -338,7 +338,7 @@ export function AdminDashboard() {
             aria-live="polite"
             className="rounded-xl border border-border-strong bg-surface-elevated px-4 py-3 text-xs text-foreground shadow-sm"
           >
-            <p className="font-semibold">Offline — admin controls paused</p>
+            <p className="font-semibold">Offline: admin controls paused</p>
             <p className="mt-0.5 text-foreground-muted">
               Reconnect to view live telemetry or change simulation settings.
             </p>
@@ -416,7 +416,7 @@ export function AdminDashboard() {
                   disabled={loggingIn || isOffline}
                 >
                   {isOffline
-                    ? "Offline — cannot sign in"
+                    ? "Offline: cannot sign in"
                     : loggingIn
                       ? "Signing in…"
                       : "Sign in to Admin Console"}
@@ -499,7 +499,7 @@ export function AdminDashboard() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-bold text-foreground">
-                    {matchDetail?.match.title ?? "IND vs AUS — Live T20"}
+                    {matchDetail?.match.title ?? "IND vs AUS Live T20"}
                   </p>
                   <Badge
                     variant={matchStatusBadgeVariant(matchDetail?.match.status)}

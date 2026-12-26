@@ -14,7 +14,7 @@ const STATUS_META: Record<
     label: string;
     badgeVariant: BadgeVariant;
     bannerTitle: string;
-    bannerBody: (seq: number, time: string) => string;
+    bannerBody: (time: string) => string;
     bannerClass: string;
   }
 > = {
@@ -22,32 +22,36 @@ const STATUS_META: Record<
     label: "Live",
     badgeVariant: "live",
     bannerTitle: "Connected live",
-    bannerBody: (seq, time) => `Synced through seq #${seq} at ${time} UTC.`,
+    bannerBody: (time) => `Updated at ${time}.`,
     bannerClass: "",
   },
   reconnecting: {
     label: "Reconnecting",
     badgeVariant: "reconnecting",
     bannerTitle: "Reconnecting to match feed",
-    bannerBody: (seq) =>
-      `Holding last synced ball (seq #${seq}). Missed deliveries replay in exact order once connected.`,
-    bannerClass: "border-six-border bg-pastel-butter text-foreground",
+    bannerBody: () =>
+      "Holding your last synced ball. Any missed deliveries catch up automatically once connected.",
+    bannerClass: "border-reconnecting-border bg-reconnecting-soft text-foreground",
   },
   offline: {
     label: "Offline",
     badgeVariant: "offline",
-    bannerTitle: "Offline — showing cached scoreboard",
-    bannerBody: (seq, time) =>
-      `Last synced at seq #${seq} (${time} UTC). Predictions, chat, and Ask the Match are paused.`,
-    bannerClass: "border-border-strong bg-surface-elevated text-foreground",
+    bannerTitle: "Offline: showing cached scoreboard",
+    bannerBody: (time) =>
+      time
+        ? `Last updated at ${time}. Predictions, chat, and Ask AI are paused until you reconnect.`
+        : "Predictions, chat, and Ask AI are paused until you reconnect.",
+    bannerClass: "border-offline-border bg-offline-soft text-foreground",
   },
   stale: {
     label: "Stale",
     badgeVariant: "stale",
-    bannerTitle: "Match feed is stale",
-    bannerBody: (seq, time) =>
-      `No new frame since seq #${seq} (${time} UTC). Scoreboard may be behind live play.`,
-    bannerClass: "border-secondary-border bg-pastel-peach text-foreground",
+    bannerTitle: "Live feed delayed",
+    bannerBody: (time) =>
+      time
+        ? `No new updates since ${time}. Scoreboard may be behind live play.`
+        : "Scoreboard may be behind live play.",
+    bannerClass: "border-stale-border bg-stale-soft text-foreground",
   },
 };
 
@@ -85,18 +89,17 @@ export function ConnectionBadge({
 
 export function ConnectionBanner({
   state,
-  lastSeq,
   lastSyncedAt,
   onReconnect,
 }: {
   state: ConnectionState;
-  lastSeq: number;
-  lastSyncedAt: string;
+  lastSeq?: number;
+  lastSyncedAt: string | null;
   onReconnect?: () => void;
 }) {
   if (state === "live") return null;
   const meta = STATUS_META[state];
-  const time = formatClockTime(lastSyncedAt);
+  const time = lastSyncedAt ? formatClockTime(lastSyncedAt) : "";
 
   return (
     <div
@@ -116,7 +119,7 @@ export function ConnectionBanner({
         <div className="min-w-0">
           <p className="font-semibold text-foreground">{meta.bannerTitle}</p>
           <p className="mt-0.5 text-foreground-muted tabular-nums">
-            {meta.bannerBody(lastSeq, time)}
+            {meta.bannerBody(time)}
           </p>
         </div>
       </div>

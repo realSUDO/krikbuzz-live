@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, like, lt, or, sql } from 'drizzle-orm';
 import type {
   BallEvent,
   ExtraType,
@@ -16,7 +16,14 @@ import type {
 } from '@krikbuzz/shared';
 import type { db as drizzleDb } from '../db/index.js';
 import {
+  buildMatchRowsForFixture,
+  findFixtureByTeams,
+  MATCH_FIXTURE_POOL,
+  pickNextFixture,
+} from '../db/fixtures.js';
+import {
   aiCommentary,
+  chatMessages,
   deliveries,
   innings,
   matches,
@@ -31,13 +38,19 @@ import {
   calculateRequiredRunRate,
   computeBatterStats,
   computeBowlerStats,
+  computeCompletedOversByBowler,
+  computeCurrentPartnership,
+  computeFallOfWickets,
   computeRecentOvers,
   deriveActiveCrease,
   getBowlingRotation,
   getPredictionBucket,
+  isNextBallFreeHit,
+  type DeliveryContext,
   type DeliveryOutcome,
   type PersistedDeliveryLike,
 } from '../domain/cricket.js';
+import { getOpenPredictionOver } from '../domain/predictions.js';
 
 export type SimulationControlRow = {
   matchId: string;
@@ -113,7 +126,13 @@ export interface MatchRepository {
     ownerId: string,
     outcome: DeliveryOutcome,
   ): Promise<CommitDeliveryResult | null>;
+  commitNextDeliveryWithContext?(
+    matchId: string,
+    ownerId: string,
+    buildOutcome: (context: DeliveryContext) => DeliveryOutcome,
+  ): Promise<CommitDeliveryResult | null>;
   resetMatch?(matchId: string): Promise<SimulationControlRow | null>;
+  rotateMatchQueue?(matchId: string): Promise<SimulationControlRow | null>;
 }
 
 function toPlayerRecord(row: typeof players.$inferSelect): PlayerRecord {
@@ -238,6 +257,16 @@ function buildInningsSnapshot(
 
   const crease = deriveActiveCrease(battingPlayers, bowlingPlayers, innDeliveries);
   const completed = innRow.status === 'completed';
+  const fallOfWickets = computeFallOfWickets(innDeliveries, playersById);
+  const lastWicket =
+    fallOfWickets.length > 0 ? fallOfWickets[fallOfWickets.length - 1]! : null;
+  const currentPartnership = computeCurrentPartnership(
+    innDeliveries,
+    playersById,
+    crease.strikerId,
+    crease.nonStrikerId,
+    completed,
+  );
 
   return {
     id: innRow.id,
@@ -273,6 +302,9 @@ function buildInningsSnapshot(
       completed,
     ),
     recentOvers: computeRecentOvers(innDeliveries, playersById, completed),
+    currentPartnership,
+    lastWicket,
+    fallOfWickets,
   };
 }
 
@@ -306,7 +338,7 @@ export class PostgresMatchRepository implements MatchRepository {
       inningsByMatch.set(inn.matchId, list);
     }
 
-    return matchRows.map((m) => {
+    const mapped = matchRows.map((m) => {
       const mInnings = inningsByMatch.get(m.id) ?? [];
       const current = mInnings.find((i) => i.number === m.currentInnings) ?? null;
       const score = current
@@ -334,11 +366,29 @@ export class PostgresMatchRepository implements MatchRepository {
         lastSeq: m.lastSeq,
         target: m.target,
         resultSummary: m.resultSummary,
+        series: m.series,
+        venue: m.venue,
+        tossSummary: m.tossSummary,
         score,
         requiredRunRate: rrr,
         activeViewers: activeViewersOf(m.id),
         updatedAt: m.updatedAt.toISOString(),
       };
+    });
+
+    const rankOf = (m: MatchSummary): number => {
+      if (m.id === 'demo') return 0;
+      if (m.status === 'live' || m.status === 'innings_break') return 1;
+      if (m.status === 'scheduled') return 2;
+      return 3;
+    };
+
+    return mapped.sort((a, b) => {
+      const ra = rankOf(a);
+      const rb = rankOf(b);
+      if (ra !== rb) return ra - rb;
+      if (ra === 2) return a.id.localeCompare(b.id);
+      return b.updatedAt.localeCompare(a.updatedAt);
     });
   }
 
@@ -425,9 +475,20 @@ export class PostgresMatchRepository implements MatchRepository {
       );
 
     let openPredictionWindow: MatchDetailResponse['openPredictionWindow'] = null;
-    if (matchRow.status !== 'completed' && currentInnings) {
-      const nextOver = Math.floor(currentInnings.legalBalls / 6) + 2;
-      if (nextOver <= matchRow.maxOvers) {
+    if (
+      matchRow.status !== 'completed' &&
+      matchRow.status !== 'innings_break' &&
+      currentInnings
+    ) {
+      const hasAnyInningsDelivery = parsedDeliveries.some(
+        (d) => d.inningsNumber === currentInnings.number,
+      );
+      const nextOver = getOpenPredictionOver({
+        legalBalls: currentInnings.legalBalls,
+        hasAnyInningsDelivery,
+        maxOvers: matchRow.maxOvers,
+      });
+      if (nextOver !== null) {
         const hasDelivery = parsedDeliveries.some(
           (d) =>
             d.inningsNumber === currentInnings.number && d.overNumber === nextOver,
@@ -453,6 +514,9 @@ export class PostgresMatchRepository implements MatchRepository {
         lastSeq: matchRow.lastSeq,
         target: matchRow.target,
         resultSummary: matchRow.resultSummary,
+        series: matchRow.series,
+        venue: matchRow.venue,
+        tossSummary: matchRow.tossSummary,
         score: currentInnings?.score ?? null,
         requiredRunRate: rrr,
         activeViewers,
@@ -656,6 +720,14 @@ export class PostgresMatchRepository implements MatchRepository {
     ownerId: string,
     outcome: DeliveryOutcome,
   ): Promise<CommitDeliveryResult | null> {
+    return this.commitNextDeliveryWithContext(matchId, ownerId, () => outcome);
+  }
+
+  async commitNextDeliveryWithContext(
+    matchId: string,
+    ownerId: string,
+    buildOutcome: (context: DeliveryContext) => DeliveryOutcome,
+  ): Promise<CommitDeliveryResult | null> {
     return this.db.transaction(async (tx) => {
       // Lock the simulation control row and verify lease ownership inside the transaction
       const [ctrl] = await tx
@@ -727,6 +799,25 @@ export class PostgresMatchRepository implements MatchRepository {
         .filter((d) => d.overNumber === currentOverNumber)
         .reduce((sum, d) => sum + d.totalRuns, 0);
 
+      const strikerBallsFaced = parsedInnDeliveries.filter(
+        (d) => d.strikerId === crease.strikerId && d.extraType !== 'wide',
+      ).length;
+      const outcome = buildOutcome({
+        inningsNumber: activeInningsNumber,
+        legalBalls: innRow.legalBalls,
+        maxOvers: matchRow.maxOvers,
+        totalRuns: innRow.totalRuns,
+        wickets: innRow.wickets,
+        target: matchRow.target,
+        strikerRole: playersById.get(crease.strikerId)?.role ?? 'batter',
+        strikerBallsFaced,
+        isFreeHit: isNextBallFreeHit(parsedInnDeliveries),
+      });
+
+      const oversBowledByBowler = computeCompletedOversByBowler(
+        parsedInnDeliveries,
+      );
+
       const nextSeq = matchRow.lastSeq + 1;
       const applied = applyDelivery(
         {
@@ -751,6 +842,7 @@ export class PostgresMatchRepository implements MatchRepository {
             .map((p) => p.id),
           bowlingRotation: getBowlingRotation(bowlingPlayers),
           dismissedIds: crease.dismissedIds,
+          oversBowledByBowler,
         },
         nextSeq,
         outcome,
@@ -967,6 +1059,269 @@ export class PostgresMatchRepository implements MatchRepository {
           updatedAt: now,
         })
         .where(eq(matches.id, matchId));
+
+      const [updatedCtrl] = await tx
+        .update(simulationControls)
+        .set({
+          isRunning: false,
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          startedAt: null,
+          lastError: null,
+          updatedAt: now,
+        })
+        .where(eq(simulationControls.matchId, matchId))
+        .returning();
+
+      return updatedCtrl ? toControlRow(updatedCtrl) : null;
+    });
+  }
+
+  /**
+   * Optimized atomic queue rotation for `demo`:
+   *   1. Archives completed `demo` into `hist-<ts>` via single-roundtrip bulk INSERT...SELECT.
+   *   2. Prunes chat_messages & ai_commentary for history matches older than the 2 newest.
+   *   3. Drops history matches older than the 5 newest (never touches `demo` or `ai_jobs`).
+   *   4. Promotes `queue-1` -> `demo`, shifts `queue-2` -> `queue-1`, refills `queue-2` without repeats.
+   */
+  async rotateMatchQueue(matchId: string): Promise<SimulationControlRow | null> {
+    if (matchId !== 'demo') {
+      return this.resetMatch(matchId);
+    }
+
+    return this.db.transaction(async (tx) => {
+      const [matchRow] = await tx
+        .select()
+        .from(matches)
+        .where(eq(matches.id, matchId))
+        .for('update');
+
+      if (!matchRow) return null;
+
+      const now = new Date();
+
+      // 1. Archive finished match only if it actually has deliveries
+      if (matchRow.lastSeq > 0) {
+        const histId = `hist-${now.getTime()}`;
+        const prefixLen = matchId.length + 1; // e.g. 'demo:'
+
+        await tx.insert(matches).values({
+          id: histId,
+          title: matchRow.title,
+          teamAName: matchRow.teamAName,
+          teamACode: matchRow.teamACode,
+          teamBName: matchRow.teamBName,
+          teamBCode: matchRow.teamBCode,
+          format: matchRow.format,
+          maxOvers: matchRow.maxOvers,
+          status: 'completed',
+          currentInnings: matchRow.currentInnings,
+          lastSeq: matchRow.lastSeq,
+          target: matchRow.target,
+          resultSummary: matchRow.resultSummary ?? 'Match completed',
+          series: matchRow.series,
+          venue: matchRow.venue,
+          tossSummary: matchRow.tossSummary,
+          createdAt: matchRow.createdAt,
+          updatedAt: now,
+        });
+
+        await tx.execute(sql`
+          INSERT INTO innings (
+            id, match_id, number, batting_team_code, bowling_team_code,
+            total_runs, wickets, legal_balls,
+            extras_wide, extras_no_ball, extras_bye, extras_leg_bye,
+            status, summary_highlights
+          )
+          SELECT
+            ${histId} || ':' || number,
+            ${histId},
+            number, batting_team_code, bowling_team_code,
+            total_runs, wickets, legal_balls,
+            extras_wide, extras_no_ball, extras_bye, extras_leg_bye,
+            'completed', summary_highlights
+          FROM innings
+          WHERE match_id = ${matchId}
+        `);
+
+        await tx.execute(sql`
+          INSERT INTO players (id, match_id, team_code, name, role, batting_order)
+          SELECT
+            ${histId} || ':' || substring(id FROM ${prefixLen + 1}),
+            ${histId},
+            team_code, name, role, batting_order
+          FROM players
+          WHERE match_id = ${matchId}
+        `);
+
+        await tx.execute(sql`
+          INSERT INTO deliveries (
+            id, match_id, innings_id, seq, innings_number, over_number, ball_in_over,
+            is_legal, striker_id, non_striker_id, bowler_id, batter_runs,
+            extra_type, extra_runs, total_runs, is_wicket, wicket_type,
+            dismissed_player_id, display_label, snapshot_runs, snapshot_wickets,
+            snapshot_legal_balls, created_at
+          )
+          SELECT
+            ${histId} || ':' || seq,
+            ${histId},
+            ${histId} || ':' || innings_number,
+            seq, innings_number, over_number, ball_in_over,
+            is_legal,
+            ${histId} || ':' || substring(striker_id FROM ${prefixLen + 1}),
+            ${histId} || ':' || substring(non_striker_id FROM ${prefixLen + 1}),
+            ${histId} || ':' || substring(bowler_id FROM ${prefixLen + 1}),
+            batter_runs, extra_type, extra_runs, total_runs, is_wicket, wicket_type,
+            CASE
+              WHEN dismissed_player_id IS NULL THEN NULL
+              ELSE ${histId} || ':' || substring(dismissed_player_id FROM ${prefixLen + 1})
+            END,
+            display_label, snapshot_runs, snapshot_wickets,
+            snapshot_legal_balls, created_at
+          FROM deliveries
+          WHERE match_id = ${matchId}
+        `);
+
+        await tx.execute(sql`
+          INSERT INTO ai_commentary (id, delivery_id, match_id, seq, line, model, created_at)
+          SELECT
+            ${histId} || ':comm:' || seq,
+            ${histId} || ':' || seq,
+            ${histId},
+            seq, line, model, created_at
+          FROM ai_commentary
+          WHERE match_id = ${matchId}
+          ON CONFLICT DO NOTHING
+        `);
+
+        await tx.execute(sql`
+          INSERT INTO chat_messages (id, match_id, user_id, display_name, text, created_at)
+          SELECT
+            ${histId} || ':chat:' || id,
+            ${histId},
+            user_id, display_name, text, created_at
+          FROM chat_messages
+          WHERE match_id = ${matchId}
+          ON CONFLICT DO NOTHING
+        `);
+      }
+
+      // 2. Optimized retention pruning over completed history (`hist-*` only)
+      const histRows = await tx
+        .select({ id: matches.id })
+        .from(matches)
+        .where(like(matches.id, 'hist-%'))
+        .orderBy(desc(matches.updatedAt));
+
+      const staleAiIds = histRows.slice(2).map((r) => r.id);
+      if (staleAiIds.length > 0) {
+        await tx
+          .delete(chatMessages)
+          .where(inArray(chatMessages.matchId, staleAiIds));
+        await tx
+          .delete(aiCommentary)
+          .where(inArray(aiCommentary.matchId, staleAiIds));
+      }
+
+      const expiredHistIds = histRows.slice(5).map((r) => r.id);
+      if (expiredHistIds.length > 0) {
+        // Delete deliveries first because player FKs are ON DELETE RESTRICT
+        await tx
+          .delete(deliveries)
+          .where(inArray(deliveries.matchId, expiredHistIds));
+        await tx
+          .delete(matches)
+          .where(inArray(matches.id, expiredHistIds));
+      }
+
+      // 3. Determine queue rotation: promote queue-1 -> demo, queue-2 -> queue-1, refill queue-2
+      const queuedRows = await tx
+        .select()
+        .from(matches)
+        .where(inArray(matches.id, ['queue-1', 'queue-2']));
+
+      const q1Row = queuedRows.find((r) => r.id === 'queue-1');
+      const q2Row = queuedRows.find((r) => r.id === 'queue-2');
+
+      const nextDemoFixture = q1Row
+        ? findFixtureByTeams(q1Row.teamACode, q1Row.teamBCode)
+        : pickNextFixture([matchRow.title]);
+      const nextQ1Fixture = q2Row
+        ? findFixtureByTeams(q2Row.teamACode, q2Row.teamBCode)
+        : pickNextFixture([matchRow.title, nextDemoFixture.title]);
+      const nextQ2Fixture = pickNextFixture([
+        nextDemoFixture.title,
+        nextQ1Fixture.title,
+      ]);
+
+      // Clear active match state (deliveries BEFORE players due to RESTRICT FK).
+      // Preserve ai_jobs so cumulative spend telemetry in /admin remains accurate!
+      await tx.delete(predictions).where(eq(predictions.matchId, matchId));
+      await tx.delete(chatMessages).where(eq(chatMessages.matchId, matchId));
+      await tx.delete(deliveries).where(eq(deliveries.matchId, matchId));
+      await tx.delete(players).where(eq(players.matchId, matchId));
+
+      const demoRows = buildMatchRowsForFixture(matchId, nextDemoFixture);
+      await tx
+        .update(matches)
+        .set({
+          title: demoRows.match.title,
+          teamAName: demoRows.match.teamAName,
+          teamACode: demoRows.match.teamACode,
+          teamBName: demoRows.match.teamBName,
+          teamBCode: demoRows.match.teamBCode,
+          format: demoRows.match.format,
+          maxOvers: demoRows.match.maxOvers,
+          status: 'scheduled',
+          currentInnings: 1,
+          lastSeq: 0,
+          target: null,
+          resultSummary: null,
+          series: demoRows.match.series,
+          venue: demoRows.match.venue,
+          tossSummary: demoRows.match.tossSummary,
+          updatedAt: now,
+        })
+        .where(eq(matches.id, matchId));
+
+      await tx.delete(innings).where(eq(innings.matchId, matchId));
+      await tx.insert(innings).values(demoRows.innings);
+      await tx.insert(players).values(demoRows.players);
+
+      // Rebuild queue-1 & queue-2 slots cleanly
+      for (const slot of [
+        { id: 'queue-1', fixture: nextQ1Fixture ?? MATCH_FIXTURE_POOL[1]! },
+        { id: 'queue-2', fixture: nextQ2Fixture ?? MATCH_FIXTURE_POOL[2]! },
+      ]) {
+        const slotRows = buildMatchRowsForFixture(slot.id, slot.fixture);
+        await tx.delete(deliveries).where(eq(deliveries.matchId, slot.id));
+        await tx.delete(players).where(eq(players.matchId, slot.id));
+        await tx.delete(innings).where(eq(innings.matchId, slot.id));
+        await tx
+          .insert(matches)
+          .values({ ...slotRows.match, updatedAt: now })
+          .onConflictDoUpdate({
+            target: matches.id,
+            set: {
+              title: slotRows.match.title,
+              teamAName: slotRows.match.teamAName,
+              teamACode: slotRows.match.teamACode,
+              teamBName: slotRows.match.teamBName,
+              teamBCode: slotRows.match.teamBCode,
+              status: 'scheduled',
+              currentInnings: 1,
+              lastSeq: 0,
+              target: null,
+              resultSummary: null,
+              series: slotRows.match.series,
+              venue: slotRows.match.venue,
+              tossSummary: slotRows.match.tossSummary,
+              updatedAt: now,
+            },
+          });
+        await tx.insert(innings).values(slotRows.innings);
+        await tx.insert(players).values(slotRows.players);
+      }
 
       const [updatedCtrl] = await tx
         .update(simulationControls)

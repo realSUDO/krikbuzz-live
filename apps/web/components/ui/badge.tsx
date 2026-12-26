@@ -14,15 +14,15 @@ export type BadgeVariant =
   | "outline";
 
 const badgeVariants: Record<BadgeVariant, string> = {
-  neutral:      "bg-surface-elevated text-foreground-muted border-border-strong",
+  neutral:      "bg-surface-elevated text-foreground-muted border-border",
   lime:         "bg-lime-soft text-lime border-lime-border",
   live:         "bg-live-soft text-live border-live-border",
   wicket:       "bg-wicket-soft text-wicket border-wicket-border",
   boundary:     "bg-boundary-soft text-boundary border-boundary-border",
   six:          "bg-six-soft text-six border-six-border",
-  reconnecting: "bg-[#FFF2CC] text-reconnecting border-[#F5D87A]",
-  offline:      "bg-[#EBF0FB] text-offline border-[#C4CEEA]",
-  stale:        "bg-[#FFE6D6] text-stale border-[#F5B99A]",
+  reconnecting: "bg-reconnecting-soft text-reconnecting border-reconnecting-border",
+  offline:      "bg-offline-soft text-offline border-offline-border",
+  stale:        "bg-stale-soft text-stale border-stale-border",
   outline:      "bg-transparent text-foreground-muted border-border-strong",
 };
 

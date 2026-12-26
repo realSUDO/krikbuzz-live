@@ -156,6 +156,21 @@ export type BallsReplayResponse = {
   balls: BallEvent[];
 };
 
+export type PartnershipSnapshot = {
+  runs: number;
+  balls: number;
+  batter1Name: string;
+  batter2Name: string;
+};
+
+export type FallOfWicket = {
+  wicketNumber: number;
+  score: number;
+  overs: string;
+  batterName: string;
+  dismissal: string;
+};
+
 export type InningsSnapshot = {
   id: string;
   number: number;
@@ -168,6 +183,9 @@ export type InningsSnapshot = {
   batters: BatterStats[];
   bowlers: BowlerStats[];
   recentOvers: OverSummary[];
+  currentPartnership?: PartnershipSnapshot | null;
+  lastWicket?: FallOfWicket | null;
+  fallOfWickets?: FallOfWicket[];
 };
 
 export type MatchSummary = {
@@ -182,6 +200,9 @@ export type MatchSummary = {
   lastSeq: number;
   target: number | null;
   resultSummary: string | null;
+  series?: string | null;
+  venue?: string | null;
+  tossSummary?: string | null;
   score: ScoreSnapshot | null;
   requiredRunRate: number | null;
   activeViewers: number;

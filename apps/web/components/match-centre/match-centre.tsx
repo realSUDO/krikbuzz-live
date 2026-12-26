@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type {
   ChatMessage,
   LeaderboardEntry,
+  MatchSummary,
   PredictionBucket,
   PredictionRecord,
   PublicUser,
@@ -18,7 +19,6 @@ import {
 import { AskMatchPanel } from "@/components/match-centre/ask-match-panel";
 import { AuthModal } from "@/components/match-centre/auth-modal";
 import { BallTimeline } from "@/components/match-centre/ball-timeline";
-import { CommentaryFeed } from "@/components/match-centre/commentary-feed";
 import { ConnectionBanner } from "@/components/match-centre/connection-status";
 import { FanChat } from "@/components/match-centre/fan-chat";
 import { LeaderboardTable } from "@/components/match-centre/leaderboard-table";
@@ -32,78 +32,140 @@ import { PredictionPanel } from "@/components/match-centre/prediction-panel";
 import { RecentOvers } from "@/components/match-centre/recent-overs";
 import { Scoreboard } from "@/components/match-centre/scoreboard";
 import {
+  ListSkeleton,
   ScoreboardSkeleton,
   SectionError,
 } from "@/components/match-centre/state-views";
 import type {
   BallDetail,
   BallFilter,
-  ConnectionState,
   DesktopNavTab,
   MobileNavTab,
   PredictionStatus,
+  PredictionWindow,
   RailTab,
+  RecentOverSummary,
   ViewState,
 } from "@/components/match-centre/types";
-import {
-  buildMatchFeedCards,
-  MOCK_DATASET,
-  recomputeOversFromBalls,
-} from "@/lib/mock-match";
 import {
   fetchChatHistory,
   fetchCurrentUser,
   fetchLeaderboard,
+  fetchMatchList,
   fetchMyPredictions,
   logoutUser,
+  mapMatchesToFeedCards,
   mapInningsSnapshotToSummary,
   mapMatchDetailToMeta,
   postChatMessage,
   submitPredictionApi,
 } from "@/lib/live-match-client";
+import {
+  computeOpenPredictionOver,
+  getActiveInProgressPrediction,
+  getLatestSettlement,
+  getPredictionTimingInfo,
+  getUserPredictionStanding,
+  parseLegalBallsFromOvers,
+} from "@/lib/prediction-helpers";
 import { useLiveMatch } from "@/lib/use-live-match";
 
 const AUTH_TOKEN_KEY = "krikbuzz_auth_token";
+const DEFAULT_MATCH_ID = "demo";
+
+const QUICK_ASK_PROMPTS = [
+  "Who is the top scorer?",
+  "What is the current score?",
+  "Who has taken the most wickets?",
+  "What is the run rate?",
+];
+
+function computeRecentOversFromBalls(balls: BallDetail[]): RecentOverSummary[] {
+  const map = new Map<string, RecentOverSummary>();
+
+  for (const ball of balls) {
+    const key = `${ball.innings}:${ball.over}`;
+    let summary = map.get(key);
+    if (!summary) {
+      summary = {
+        innings: ball.innings,
+        over: ball.over,
+        bowler: ball.bowler,
+        totalRuns: 0,
+        wickets: 0,
+        balls: [],
+      };
+      map.set(key, summary);
+    }
+
+    summary.totalRuns += ball.totalRuns;
+    if (ball.isWicket) summary.wickets += 1;
+    summary.balls.push({
+      seq: ball.seq,
+      label: ball.displayLabel,
+      isLegal: ball.isLegal,
+      isWicket: ball.isWicket,
+      batterRuns: ball.batterRuns,
+      extraType: ball.extraType,
+    });
+  }
+
+  const list = [...map.values()].sort((a, b) =>
+    a.innings !== b.innings ? a.innings - b.innings : a.over - b.over
+  );
+  return list.slice(-6).map((over, idx, arr) => ({
+    ...over,
+    isCurrent: idx === arr.length - 1,
+  }));
+}
 
 export function MatchCentre() {
+  const [activeMatchId, setActiveMatchId] = useState(DEFAULT_MATCH_ID);
   const [desktopTab, setDesktopTab] = useState<DesktopNavTab>("match");
   const [mobileTab, setMobileTab] = useState<MobileNavTab>("feed");
-  // Mobile `Matches` tab toggles between discovery list (`MatchFeed`) and active live feed
-  const [mobileShowLiveDetail, setMobileShowLiveDetail] = useState(false);
+  // Default mobile directly to the live match centre (UQ-65-02 / P1-03)
+  const [mobileShowLiveDetail, setMobileShowLiveDetail] = useState(true);
+  const [mobileScorecardExpanded, setMobileScorecardExpanded] = useState(false);
 
-  const [railTab, setRailTab] = useState<RailTab>("leaderboard");
-  const [mobileFansSubTab, setMobileFansSubTab] = useState<"chat" | "leaderboard">("chat");
+  const [desktopMainView, setDesktopMainView] = useState<"commentary" | "scorecard">("commentary");
+  const [railTab, setRailTab] = useState<RailTab>("chat");
 
   const [selectedInnings, setSelectedInnings] = useState<number | null>(null);
-  const [connectionOverride, setConnectionOverride] =
-    useState<ConnectionState | null>(null);
-  const [viewState, setViewState] = useState<ViewState>("ready");
-  const [predictionOverride, setPredictionOverride] =
-    useState<PredictionStatus | null>(null);
   const [ballFilter, setBallFilter] = useState<BallFilter>("all");
 
   const [currentUser, setCurrentUser] = useState<PublicUser | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  const [submittedBucket, setSubmittedBucket] =
-    useState<PredictionBucket | null>(null);
+  const [matchList, setMatchList] = useState<MatchSummary[]>([]);
+  const [matchListLoading, setMatchListLoading] = useState(false);
+  const [matchListError, setMatchListError] = useState(false);
+
   const [myPredictions, setMyPredictions] = useState<PredictionRecord[]>([]);
+  const [selectedPredictionBucket, setSelectedPredictionBucket] =
+    useState<PredictionBucket>("6-10");
+  const [predictionSubmitting, setPredictionSubmitting] = useState(false);
+  const [predictionErrorState, setPredictionErrorState] = useState<{
+    key: string;
+    message: string;
+  } | null>(null);
   const [liveLeaderboard, setLiveLeaderboard] = useState<LeaderboardEntry[]>([]);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(
-    MOCK_DATASET.chatMessages
-  );
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatError, setChatError] = useState<string | null>(null);
-  const [balls, setBalls] = useState<BallDetail[]>(MOCK_DATASET.balls);
-  const [upcomingIdx, setUpcomingIdx] = useState(0);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
 
-  const liveMatch = useLiveMatch(MOCK_DATASET.match.id, true, authToken);
-  const isApiLive = liveMatch.source === "api" && liveMatch.detail !== null;
-  const connectionState: ConnectionState =
-    connectionOverride ??
-    (isApiLive ? liveMatch.connectionState : "live");
-  const displayedBalls = isApiLive ? liveMatch.liveBalls : balls;
+  const liveMatch = useLiveMatch(activeMatchId, true, authToken);
+  const hasDetail = liveMatch.detail !== null;
+  const isApiLive = liveMatch.source === "api" && hasDetail;
+  const connectionState = liveMatch.connectionState;
+  const displayedBalls = liveMatch.liveBalls;
+
+  const viewState: ViewState =
+    liveMatch.source === "loading"
+      ? "loading"
+      : liveMatch.source === "error"
+        ? "error"
+        : "ready";
 
   // Restore saved bearer session on reload when API is live (never wipe token while offline)
   useEffect(() => {
@@ -122,255 +184,348 @@ export function MatchCentre() {
     });
   }, [isApiLive, connectionState]);
 
+  // Fetch real match list from GET /api/matches
+  useEffect(() => {
+    if (connectionState === "offline") return;
+    const controller = new AbortController();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setMatchListLoading(true);
+        setMatchListError(false);
+      }
+    });
+
+    fetchMatchList(controller.signal)
+      .then((res) => {
+        if (!cancelled) {
+          setMatchList(res.matches);
+          setMatchListLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMatchListError(true);
+          setMatchListLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [activeMatchId, connectionState, liveMatch.detail?.match.status]);
+
   // Fetch initial chat history & leaderboard when API is live & reachable
   useEffect(() => {
     if (!isApiLive || connectionState === "offline") return;
-    void fetchLeaderboard(MOCK_DATASET.match.id).then((res) => {
+    void fetchLeaderboard(activeMatchId).then((res) => {
       if (res.ok) setLiveLeaderboard(res.data);
     });
-    void fetchChatHistory(MOCK_DATASET.match.id, 50).then((res) => {
+    void fetchChatHistory(activeMatchId, 50).then((res) => {
       if (res.ok) setChatMessages(res.data.messages);
     });
-  }, [isApiLive, connectionState, liveMatch.leaderboardVersion]);
+  }, [activeMatchId, isApiLive, connectionState, liveMatch.leaderboardVersion]);
 
-  // Derive merged chat stream cleanly (avoids setState in effect)
+  // Derive merged chat stream cleanly, strictly scoped to activeMatchId
   const effectiveChatMessages = useMemo(() => {
+    const base = chatMessages.filter((m) => m.matchId === activeMatchId);
     if (!isApiLive || liveMatch.liveChatMessages.length === 0) {
-      return chatMessages;
+      return base;
     }
-    const seen = new Set(chatMessages.map((m) => m.id));
-    const added = liveMatch.liveChatMessages.filter((m) => !seen.has(m.id));
-    return added.length > 0 ? [...chatMessages, ...added] : chatMessages;
-  }, [isApiLive, chatMessages, liveMatch.liveChatMessages]);
+    const seen = new Set(base.map((m) => m.id));
+    const added = liveMatch.liveChatMessages.filter(
+      (m) => m.matchId === activeMatchId && !seen.has(m.id)
+    );
+    return added.length > 0 ? [...base, ...added] : base;
+  }, [activeMatchId, isApiLive, chatMessages, liveMatch.liveChatMessages]);
 
   // Load authenticated user's predictions when signed in or after an over settles
   useEffect(() => {
     if (!isApiLive || !authToken) return;
-    void fetchMyPredictions(MOCK_DATASET.match.id, authToken).then((res) => {
+    void fetchMyPredictions(activeMatchId, authToken).then((res) => {
       if (res.ok) setMyPredictions(res.data.predictions);
     });
-  }, [isApiLive, authToken, liveMatch.leaderboardVersion]);
+  }, [activeMatchId, isApiLive, authToken, liveMatch.leaderboardVersion]);
 
-  const effectiveLeaderboard = isApiLive
-    ? liveLeaderboard
-    : MOCK_DATASET.leaderboard;
+  const activeInningsNumber = liveMatch.detail?.match.currentInnings ?? 1;
 
-  const effectivePredictionWindow = useMemo(() => {
-    if (!isApiLive || !liveMatch.detail?.openPredictionWindow) {
-      return MOCK_DATASET.predictionWindow;
+  const latestBallForCurrentInnings = [...displayedBalls]
+    .reverse()
+    .find((b) => b.innings === activeInningsNumber);
+
+  const activeScore =
+    latestBallForCurrentInnings?.score ??
+    liveMatch.detail?.currentInnings?.score;
+
+  const hasAnyDeliveryInCurrentInnings = useMemo(() => {
+    if (!liveMatch.detail) return false;
+    if (displayedBalls.some((b) => b.innings === activeInningsNumber)) {
+      return true;
     }
-    const win = liveMatch.detail.openPredictionWindow;
-    const latestSettled = [...myPredictions]
-      .filter((p) => p.settledAt !== null)
-      .sort((a, b) => (b.settledAt ?? "").localeCompare(a.settledAt ?? ""))[0];
+    const serverInn = liveMatch.detail.currentInnings;
+    return Boolean(serverInn && serverInn.legalBalls > 0);
+  }, [liveMatch.detail, displayedBalls, activeInningsNumber]);
+
+  const latestSettlement = useMemo(
+    () => getLatestSettlement(myPredictions),
+    [myPredictions]
+  );
+
+  const effectivePredictionWindow: PredictionWindow | null = useMemo(() => {
+    const detail = liveMatch.detail;
+    if (!detail) return null;
+    if (
+      detail.match.status === "completed" ||
+      detail.match.status === "innings_break"
+    ) {
+      return null;
+    }
+
+    const legalBalls = activeScore
+      ? parseLegalBallsFromOvers(activeScore.overs)
+      : detail.currentInnings?.legalBalls ?? 0;
+
+    const liveNextOver = computeOpenPredictionOver({
+      legalBalls,
+      hasAnyInningsDelivery: hasAnyDeliveryInCurrentInnings,
+      maxOvers: detail.match.maxOvers,
+    });
+    if (liveNextOver === null) return null;
+
+    const serverWin = detail.openPredictionWindow;
+    const isOpen =
+      serverWin &&
+      serverWin.innings === activeInningsNumber &&
+      serverWin.over === liveNextOver
+        ? serverWin.isOpen
+        : !displayedBalls.some(
+            (b) => b.innings === activeInningsNumber && b.over === liveNextOver
+          );
 
     return {
-      innings: win.innings,
-      over: win.over,
-      status: (win.isOpen ? "open" : "locked") as PredictionStatus,
-      previousSettlement: latestSettled && latestSettled.actualRuns !== null && latestSettled.actualBucket !== null
-        ? {
-            over: latestSettled.over,
-            predictedBucket: latestSettled.bucket,
-            actualRuns: latestSettled.actualRuns,
-            actualBucket: latestSettled.actualBucket,
-            pointsAwarded: (latestSettled.pointsAwarded ?? 0) as 0 | 3 | 10,
-            outcome:
-              latestSettled.pointsAwarded === 10
-                ? ("exact" as const)
-                : latestSettled.pointsAwarded === 3
-                  ? ("adjacent" as const)
-                  : ("miss" as const),
-          }
-        : MOCK_DATASET.predictionWindow.previousSettlement,
+      innings: activeInningsNumber,
+      over: liveNextOver,
+      status: (isOpen ? "open" : "locked") as PredictionStatus,
+      previousSettlement: latestSettlement,
     };
-  }, [isApiLive, liveMatch.detail, myPredictions]);
+  }, [
+    liveMatch.detail,
+    activeScore,
+    activeInningsNumber,
+    hasAnyDeliveryInCurrentInnings,
+    displayedBalls,
+    latestSettlement,
+  ]);
+
+  const predictionTiming = useMemo(() => {
+    if (!effectivePredictionWindow || !liveMatch.detail) return null;
+    return getPredictionTimingInfo({
+      targetInnings: effectivePredictionWindow.innings,
+      targetOver: effectivePredictionWindow.over,
+      currentInnings: activeInningsNumber,
+      currentOversDisplay: activeScore?.overs ?? "0.0",
+      hasAnyInningsDelivery: hasAnyDeliveryInCurrentInnings,
+      matchStatus: liveMatch.detail.match.status,
+      isOpen: effectivePredictionWindow.status === "open",
+    });
+  }, [
+    effectivePredictionWindow,
+    liveMatch.detail,
+    activeInningsNumber,
+    activeScore,
+    hasAnyDeliveryInCurrentInnings,
+  ]);
+
+  const activePredictionPick = useMemo(
+    () =>
+      getActiveInProgressPrediction(
+        myPredictions,
+        displayedBalls,
+        activeInningsNumber,
+        effectivePredictionWindow?.over ?? null
+      ),
+    [
+      myPredictions,
+      displayedBalls,
+      activeInningsNumber,
+      effectivePredictionWindow,
+    ]
+  );
+
+  const userPredictionStanding = useMemo(
+    () => getUserPredictionStanding(currentUser, liveLeaderboard, myPredictions),
+    [currentUser, liveLeaderboard, myPredictions]
+  );
+
+  const effectivePredictionWindowKey = effectivePredictionWindow
+    ? `${effectivePredictionWindow.innings}:${effectivePredictionWindow.over}`
+    : null;
+  const predictionError =
+    predictionErrorState &&
+    effectivePredictionWindowKey &&
+    predictionErrorState.key === effectivePredictionWindowKey
+      ? predictionErrorState.message
+      : null;
 
   const effectiveSubmittedBucket = useMemo(() => {
-    if (!isApiLive) return submittedBucket;
+    if (!effectivePredictionWindow) return null;
     const matchPred = myPredictions.find(
       (p) =>
         p.innings === effectivePredictionWindow.innings &&
         p.over === effectivePredictionWindow.over
     );
     return matchPred?.bucket ?? null;
-  }, [isApiLive, submittedBucket, myPredictions, effectivePredictionWindow]);
-
-  const latestBallForCurrentInnings = isApiLive
-    ? [...displayedBalls]
-        .reverse()
-        .find((b) => b.innings === liveMatch.detail?.match.currentInnings)
-    : displayedBalls[displayedBalls.length - 1];
-  const activeScore =
-    latestBallForCurrentInnings?.score ??
-    liveMatch.detail?.currentInnings?.score;
-  const lastSeq = isApiLive
-    ? liveMatch.lastSeq
-    : displayedBalls[displayedBalls.length - 1]?.seq ??
-      MOCK_DATASET.match.lastSeq;
-  const lastSyncedAt = isApiLive
-    ? liveMatch.lastSyncedAt ?? MOCK_DATASET.match.lastSyncedAt
-    : displayedBalls[displayedBalls.length - 1]?.createdAt ??
-      MOCK_DATASET.match.lastSyncedAt;
+  }, [myPredictions, effectivePredictionWindow]);
 
   const liveMatchMeta = useMemo(() => {
-    if (isApiLive && liveMatch.detail) {
-      return {
-        ...mapMatchDetailToMeta(liveMatch.detail, MOCK_DATASET.match),
-        lastSeq,
-        lastSyncedAt,
-      };
-    }
+    if (!liveMatch.detail) return null;
     return {
-      ...MOCK_DATASET.match,
-      lastSeq,
-      lastSyncedAt,
+      ...mapMatchDetailToMeta(liveMatch.detail),
+      lastSeq: liveMatch.lastSeq,
+      lastSyncedAt: liveMatch.lastSyncedAt ?? liveMatch.detail.match.updatedAt,
     };
-  }, [isApiLive, liveMatch.detail, lastSeq, lastSyncedAt]);
+  }, [liveMatch.detail, liveMatch.lastSeq, liveMatch.lastSyncedAt]);
 
   const liveInningsList = useMemo(() => {
-    if (isApiLive && liveMatch.detail && liveMatch.detail.innings.length > 0) {
-      return liveMatch.detail.innings.map((inn) => {
-        const mapped = mapInningsSnapshotToSummary(inn);
-        if (
-          activeScore &&
-          inn.number === liveMatch.detail!.match.currentInnings
-        ) {
-          return { ...mapped, score: activeScore };
-        }
-        return mapped;
-      });
-    }
-    return MOCK_DATASET.inningsList.map((inn) => {
-      if (inn.innings !== 2 || !activeScore) return inn;
-      return {
-        ...inn,
-        score: activeScore,
-      };
+    if (!liveMatch.detail) return [];
+    return liveMatch.detail.innings.map((inn) => {
+      const mapped = mapInningsSnapshotToSummary(inn);
+      if (
+        activeScore &&
+        inn.number === liveMatch.detail!.match.currentInnings
+      ) {
+        return { ...mapped, score: activeScore };
+      }
+      return mapped;
     });
-  }, [isApiLive, liveMatch.detail, activeScore]);
+  }, [liveMatch.detail, activeScore]);
 
-  const activeInningsNumber = isApiLive
-    ? liveMatch.detail?.match.currentInnings ?? 1
-    : 2;
   const currentInningsSummary =
     liveInningsList.find((i) => i.innings === activeInningsNumber) ??
-    liveInningsList[0];
+    liveInningsList[0] ??
+    null;
   const effectiveSelectedInnings = selectedInnings ?? activeInningsNumber;
   const selectedInningsSummary =
     liveInningsList.find((i) => i.innings === effectiveSelectedInnings) ??
     currentInningsSummary;
 
   const matchCards = useMemo(
-    () => buildMatchFeedCards(activeScore),
-    [activeScore]
+    () => mapMatchesToFeedCards(matchList),
+    [matchList]
   );
 
   const recentOvers = useMemo(
-    () => recomputeOversFromBalls(displayedBalls),
+    () => computeRecentOversFromBalls(displayedBalls),
     [displayedBalls]
   );
-  const canAdvanceBall =
-    !isApiLive && upcomingIdx < MOCK_DATASET.upcomingBalls.length;
+
+  const feedViewState: ViewState = matchListLoading && matchCards.length === 0
+    ? "loading"
+    : matchListError && matchCards.length === 0
+      ? "error"
+      : matchCards.length === 0
+        ? "empty"
+        : "ready";
+
+  const liveMatchOptions = useMemo(
+    () =>
+      matchList
+        .filter((m) => m.status === "live")
+        .map((m) => ({
+          id: m.id,
+          label: `${m.teamA.code} vs ${m.teamB.code}`,
+        })),
+    [matchList]
+  );
+
+  const activeMatchShortLabel = liveMatchMeta
+    ? `${liveMatchMeta.teamA.code} vs ${liveMatchMeta.teamB.code}`
+    : undefined;
 
   function handleSelectMatch(matchId: string) {
-    if (matchId !== MOCK_DATASET.match.id) return;
+    const label =
+      matchList.find((m) => m.id === matchId)?.title ?? matchId;
+    setActiveMatchId(matchId);
+    setSelectedInnings(null);
+    setPredictionErrorState(null);
+    setMyPredictions([]);
+    setChatMessages([]);
+    setChatError(null);
+    setMobileScorecardExpanded(false);
     setDesktopTab("match");
     setMobileTab("feed");
     setMobileShowLiveDetail(true);
-    setLiveAnnouncement(`Opened live match centre for ${MOCK_DATASET.match.title}.`);
+    setLiveAnnouncement(`Opened match centre for ${label}.`);
+  }
+
+  // In-place live match switcher used inside Chat / Ask AI when >1 match is live
+  function handleSwitchLiveMatchInPlace(matchId: string) {
+    if (matchId === activeMatchId) return;
+    const label =
+      matchList.find((m) => m.id === matchId)?.title ?? matchId;
+    setActiveMatchId(matchId);
+    setSelectedInnings(null);
+    setPredictionErrorState(null);
+    setMyPredictions([]);
+    setChatMessages([]);
+    setChatError(null);
+    setMobileScorecardExpanded(false);
+    setLiveAnnouncement(`Switched chat to ${label}.`);
   }
 
   function handleMobileTabChange(next: MobileNavTab) {
     setMobileTab(next);
-    if (next !== "feed") {
-      setMobileShowLiveDetail(false);
-    }
-  }
-
-  function handleAdvanceBall() {
-    if (!canAdvanceBall) return;
-    const nextBall = MOCK_DATASET.upcomingBalls[upcomingIdx];
-
-    setBalls((prev) => {
-      const enriched = prev.map((b) =>
-        b.commentary === null
-          ? {
-              ...b,
-              commentary: `Persisted async note for ${b.over - 1}.${b.ballInOver}: ${b.displayLabel} (${b.batter} vs ${b.bowler}).`,
-            }
-          : b
-      );
-      return [...enriched, nextBall];
-    });
-    setUpcomingIdx((prev) => prev + 1);
-    setLiveAnnouncement(
-      `Ball ${nextBall.over - 1}.${nextBall.ballInOver}: ${nextBall.displayLabel}. Score ${nextBall.score.runs} for ${nextBall.score.wickets}.`
-    );
-  }
-
-  function handleResetMock() {
-    setBalls(MOCK_DATASET.balls);
-    setUpcomingIdx(0);
-    setConnectionOverride(null);
-    setViewState("ready");
-    setPredictionOverride(null);
-    setSubmittedBucket(null);
-    setBallFilter("all");
-    setChatMessages(MOCK_DATASET.chatMessages);
-    setLiveAnnouncement("Mock match state reset.");
+    setMobileShowLiveDetail(next === "feed");
+    setMobileScorecardExpanded(false);
   }
 
   async function handleSendChat(text: string): Promise<boolean> {
-    if (!currentUser) return false;
+    if (!currentUser || !isApiLive || !authToken) return false;
     setChatError(null);
 
-    if (isApiLive && authToken) {
-      const res = await postChatMessage(MOCK_DATASET.match.id, authToken, text);
-      if (!res.ok) {
-        setChatError(res.error);
-        return false;
-      }
-      setChatMessages((prev) =>
-        prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]
-      );
-      return true;
+    const res = await postChatMessage(activeMatchId, authToken, text);
+    if (!res.ok) {
+      setChatError(res.error);
+      return false;
     }
-
-    const nextMsg: ChatMessage = {
-      id: `chat-${Date.now()}`,
-      matchId: MOCK_DATASET.match.id,
-      userId: currentUser.id,
-      displayName: currentUser.name,
-      text,
-      createdAt: new Date().toISOString(),
-    };
-    setChatMessages((prev) => [...prev, nextMsg]);
+    setChatMessages((prev) =>
+      prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]
+    );
     return true;
   }
 
+  function handleSelectPredictionBucket(bucket: PredictionBucket) {
+    setSelectedPredictionBucket(bucket);
+    setPredictionErrorState(null);
+  }
+
   async function handlePredictionSubmit(bucket: PredictionBucket) {
-    if (isApiLive && authToken) {
-      const res = await submitPredictionApi(MOCK_DATASET.match.id, authToken, {
+    if (!isApiLive || !authToken || !effectivePredictionWindow) return;
+    const windowKey = `${effectivePredictionWindow.innings}:${effectivePredictionWindow.over}`;
+    setPredictionErrorState(null);
+    setPredictionSubmitting(true);
+
+    try {
+      const res = await submitPredictionApi(activeMatchId, authToken, {
         innings: effectivePredictionWindow.innings,
         over: effectivePredictionWindow.over,
         bucket,
       });
       if (!res.ok) {
+        setPredictionErrorState({ key: windowKey, message: res.error });
         setLiveAnnouncement(res.error);
         return;
       }
-      setMyPredictions((prev) => [...prev, res.data]);
+      setMyPredictions((prev) =>
+        prev.some((p) => p.id === res.data.id) ? prev : [...prev, res.data]
+      );
       setLiveAnnouncement(
         `Prediction ${bucket} locked for over ${effectivePredictionWindow.over}.`
       );
-      return;
+    } finally {
+      setPredictionSubmitting(false);
     }
-
-    setSubmittedBucket(bucket);
-    setLiveAnnouncement(
-      `Prediction ${bucket} locked for over ${MOCK_DATASET.predictionWindow.over}.`
-    );
   }
 
   function handleSignOut() {
@@ -383,22 +538,23 @@ export function MatchCentre() {
     setAuthToken(null);
     setCurrentUser(null);
     setMyPredictions([]);
+    setPredictionErrorState(null);
     setChatError(null);
   }
 
   function handleReconnect() {
-    setConnectionOverride(null);
-    setViewState("ready");
-    if (isApiLive) {
-      liveMatch.reconnect();
-    }
-    setLiveAnnouncement(`Reconnected live at sequence number ${lastSeq}.`);
+    liveMatch.reconnect();
+    setLiveAnnouncement("Reconnecting to live match feed.");
   }
 
   const announcementText = liveAnnouncement || liveMatch.latestAnnouncement;
-
-  const showMobileHero = mobileTab !== "feed" || mobileShowLiveDetail;
-  const showDesktopHero = desktopTab !== "matches";
+  // Hide full hero on Feed and Leaderboard desktop tabs so rankings sit above the fold (P2-06)
+  // Mobile uses the pinned expandable YouTube-Live player card (MobileScoreStrip) across all tabs
+  const showDesktopHero = desktopTab === "match";
+  const upcomingMatchCards = useMemo(
+    () => matchCards.filter((m) => m.id !== activeMatchId),
+    [matchCards, activeMatchId]
+  );
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -411,24 +567,25 @@ export function MatchCentre() {
         desktopTab={desktopTab}
         onDesktopTabChange={setDesktopTab}
         connectionState={connectionState}
-        onConnectionStateChange={(next) =>
-          setConnectionOverride(next === "live" && isApiLive ? null : next)
-        }
-        viewState={viewState}
-        onViewStateChange={setViewState}
-        predictionOverride={predictionOverride}
-        onPredictionOverrideChange={setPredictionOverride}
-        canAdvanceBall={canAdvanceBall}
-        onAdvanceBall={handleAdvanceBall}
-        onResetMock={handleResetMock}
+        matchStatus={liveMatchMeta?.status}
         currentUser={currentUser}
         onOpenAuth={() => setAuthModalOpen(true)}
         onSignOut={handleSignOut}
       />
 
-      {/* Mobile-only pinned mini scoreboard on live match / detail tabs */}
-      {showMobileHero && (
-        <MobileScoreStrip match={liveMatchMeta} innings={currentInningsSummary} />
+      {/* Mobile-only pinned "YouTube Live" player card on secondary tabs (Live shows the full bigger hero card) */}
+      {mobileTab !== "feed" && liveMatchMeta && currentInningsSummary && (
+        <MobileScoreStrip
+          match={liveMatchMeta}
+          innings={currentInningsSummary}
+          inningsList={liveInningsList}
+          selectedInnings={effectiveSelectedInnings}
+          onSelectInnings={setSelectedInnings}
+          expanded={mobileScorecardExpanded}
+          onToggleExpanded={() => setMobileScorecardExpanded((prev) => !prev)}
+          viewState={viewState}
+          onRetry={handleReconnect}
+        />
       )}
 
       <main
@@ -439,49 +596,41 @@ export function MatchCentre() {
           {/* Connection degradation banner (Reconnecting / Offline / Stale) */}
           <ConnectionBanner
             state={connectionState}
-            lastSeq={lastSeq}
-            lastSyncedAt={lastSyncedAt}
+            lastSeq={liveMatch.lastSeq}
+            lastSyncedAt={liveMatch.lastSyncedAt}
             onReconnect={handleReconnect}
           />
 
-          {/* Desktop Multi-Match Ticker Strip (only on Live Match / Leaderboard) */}
-          {showDesktopHero && (
+          {/* Desktop Match Switcher Strip — only rendered when >1 real match exists */}
+          {showDesktopHero && matchCards.length > 1 && (
             <MatchTickerStrip
               matches={matchCards}
-              activeMatchId={liveMatchMeta.id}
+              activeMatchId={activeMatchId}
               onSelectMatch={handleSelectMatch}
             />
           )}
 
-          {/* Match Header & Pastel-Sky Hero Scoreboard */}
-          {(showMobileHero || showDesktopHero) && (
+          {/* Match Header & Bigger Scoreboard (desktop Live Match + mobile Live tab) */}
+          {(showDesktopHero || mobileTab === "feed") && (
             <div
               className={
-                showMobileHero && !showDesktopHero
-                  ? "lg:hidden"
-                  : !showMobileHero && showDesktopHero
-                    ? "hidden lg:block"
+                showDesktopHero && mobileTab !== "feed"
+                  ? "hidden lg:block"
+                  : !showDesktopHero && mobileTab === "feed"
+                    ? "lg:hidden"
                     : "block"
               }
             >
-              {mobileTab === "feed" && mobileShowLiveDetail && (
-                <button
-                  type="button"
-                  onClick={() => setMobileShowLiveDetail(false)}
-                  className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-surface px-3.5 py-1.5 text-xs font-bold text-lime shadow-xs transition-colors hover:bg-pastel-sky lg:hidden"
-                >
-                  <span aria-hidden="true">←</span>
-                  Back to Feed
-                </button>
-              )}
-
               {viewState === "loading" ? (
                 <ScoreboardSkeleton />
-              ) : viewState === "error" ? (
+              ) : viewState === "error" || !liveMatchMeta || !selectedInningsSummary ? (
                 <SectionError
                   title="Match centre could not load"
-                  description="Unable to reach the match snapshot. Use Retry or switch States back to Ready."
-                  onRetry={() => setViewState("ready")}
+                  description={
+                    liveMatch.loadError ??
+                    "Unable to reach the live match server. Please retry in a moment."
+                  }
+                  onRetry={handleReconnect}
                 />
               ) : (
                 <div className="space-y-3.5 lg:space-y-4">
@@ -495,8 +644,32 @@ export function MatchCentre() {
                     match={liveMatchMeta}
                     innings={selectedInningsSummary}
                     connectionState={connectionState}
+                    onToggleScorecard={() =>
+                      setMobileScorecardExpanded((prev) => !prev)
+                    }
+                    scorecardExpanded={mobileScorecardExpanded}
+                    viewState={viewState}
+                    onRetry={handleReconnect}
                   />
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* Mobile initial loading / error fallback on secondary tabs */}
+          {mobileTab !== "feed" && (!liveMatchMeta || !currentInningsSummary) && (
+            <div className="lg:hidden">
+              {viewState === "loading" ? (
+                <ScoreboardSkeleton />
+              ) : (
+                <SectionError
+                  title="Match centre could not load"
+                  description={
+                    liveMatch.loadError ??
+                    "Unable to reach the live match server. Please retry in a moment."
+                  }
+                  onRetry={handleReconnect}
+                />
               )}
             </div>
           )}
@@ -510,135 +683,180 @@ export function MatchCentre() {
                     Live Cricket Feed
                   </h1>
                   <p className="mt-1 text-sm text-foreground-muted">
-                    Live scores first, quick match pulse in the middle, and upcoming fixtures below.
+                    Real matches streamed from the live engine.
                   </p>
                 </div>
                 <MatchFeed
                   matches={matchCards}
-                  liveMatchMeta={liveMatchMeta}
-                  currentInnings={currentInningsSummary}
+                  liveMatchMeta={liveMatchMeta ?? undefined}
+                  currentInnings={currentInningsSummary ?? undefined}
                   balls={displayedBalls}
-                  predictionWindow={MOCK_DATASET.predictionWindow}
-                  submittedBucket={submittedBucket}
-                  activeMatchId={liveMatchMeta.id}
+                  predictionWindow={effectivePredictionWindow ?? undefined}
+                  submittedBucket={effectiveSubmittedBucket}
+                  activeMatchId={activeMatchId}
                   onSelectMatch={handleSelectMatch}
-                  viewState={viewState}
-                  onRetry={() => setViewState("ready")}
+                  viewState={feedViewState}
+                  onRetry={handleReconnect}
                 />
               </div>
             ) : desktopTab === "leaderboard" ? (
-              <div className="grid grid-cols-12 items-start gap-5">
-                <div className="col-span-8">
-                  <LeaderboardTable
-                    entries={effectiveLeaderboard}
-                    currentUser={currentUser}
-                    viewState={viewState}
-                    onRetry={() => setViewState("ready")}
-                  />
+              <div className="space-y-4">
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                    Match Leaderboard
+                  </h1>
+                  <p className="mt-1 text-sm text-foreground-muted">
+                    {liveMatchMeta
+                      ? `${liveMatchMeta.title} · Over prediction standings`
+                      : "Over prediction standings"}
+                  </p>
                 </div>
-                <aside className="col-span-4 space-y-5 lg:sticky lg:top-[72px]">
-                  <PredictionPanel
-                    windowInfo={effectivePredictionWindow}
-                    submittedBucket={effectiveSubmittedBucket}
-                    onSubmit={(bucket) => void handlePredictionSubmit(bucket)}
-                    currentUser={currentUser}
-                    onRequestSignIn={() => setAuthModalOpen(true)}
-                    connectionState={connectionState}
-                    viewState={viewState}
-                    onRetry={() => setViewState("ready")}
-                    overrideStatus={predictionOverride}
-                  />
-                  <CommentaryFeed
-                    balls={displayedBalls}
-                    viewState={viewState}
-                    onRetry={() => setViewState("ready")}
-                    limit={4}
-                  />
+                <div className="grid grid-cols-12 items-start gap-5">
+                  <div className="col-span-8">
+                    <LeaderboardTable
+                      entries={liveLeaderboard}
+                      currentUser={currentUser}
+                      viewState={viewState}
+                      onRetry={handleReconnect}
+                    />
+                  </div>
+                  <aside className="col-span-4 space-y-4 lg:sticky lg:top-[72px]">
+                    <PredictionPanel
+                      windowInfo={effectivePredictionWindow}
+                      submittedBucket={effectiveSubmittedBucket}
+                      selectedBucket={selectedPredictionBucket}
+                      onSelectBucket={handleSelectPredictionBucket}
+                      onSubmit={(bucket) => void handlePredictionSubmit(bucket)}
+                      isSubmitting={predictionSubmitting}
+                      submitError={predictionError}
+                      timing={predictionTiming}
+                      activePick={activePredictionPick}
+                      previousSettlement={latestSettlement}
+                      standing={userPredictionStanding}
+                      currentUser={currentUser}
+                      onRequestSignIn={() => setAuthModalOpen(true)}
+                      connectionState={connectionState}
+                      matchStatus={liveMatchMeta?.status}
+                      viewState={viewState}
+                      onRetry={handleReconnect}
+                    />
+                  </aside>
+                </div>
+              </div>
+            ) : viewState === "loading" ? (
+              <div className="grid grid-cols-12 items-start gap-5">
+                <div className="col-span-8 space-y-5">
+                  <Card className="p-4">
+                    <ListSkeleton rows={4} />
+                  </Card>
+                  <Card className="p-4">
+                    <ListSkeleton rows={5} />
+                  </Card>
+                </div>
+                <aside className="col-span-4 space-y-5">
+                  <Card className="p-4">
+                    <ListSkeleton rows={3} />
+                  </Card>
                 </aside>
               </div>
             ) : (
               <div className="grid grid-cols-12 items-start gap-5">
-                {/* Main Broadcast Column (8 cols) */}
-                <div className="col-span-8 space-y-5">
+                {/* Main Broadcast Column (8 cols) — Commentary OR Scorecard (no duplicate rows) */}
+                <div className="col-span-8 space-y-4">
                   <RecentOvers
                     overs={recentOvers}
                     viewState={viewState}
-                    onRetry={() => setViewState("ready")}
+                    onRetry={handleReconnect}
                   />
-                  <PlayerStats
-                    innings={selectedInningsSummary}
-                    viewState={viewState}
-                    onRetry={() => setViewState("ready")}
+
+                  <SegmentedTabs<"commentary" | "scorecard">
+                    idPrefix="desktop-main"
+                    ariaLabel="Match view"
+                    size="sm"
+                    className="w-fit"
+                    value={desktopMainView}
+                    onChange={setDesktopMainView}
+                    items={[
+                      { value: "commentary", label: "Commentary" },
+                      { value: "scorecard", label: "Scorecard" },
+                    ]}
                   />
-                  <BallTimeline
-                    balls={displayedBalls}
-                    filter={ballFilter}
-                    onFilterChange={setBallFilter}
-                    viewState={viewState}
-                    onRetry={() => setViewState("ready")}
-                  />
+
+                  {desktopMainView === "commentary" ? (
+                    <div
+                      role="tabpanel"
+                      id="desktop-main-panel-commentary"
+                      aria-labelledby="desktop-main-tab-commentary"
+                    >
+                      <BallTimeline
+                        balls={displayedBalls}
+                        filter={ballFilter}
+                        onFilterChange={setBallFilter}
+                        viewState={viewState}
+                        onRetry={handleReconnect}
+                      />
+                    </div>
+                  ) : (
+                    selectedInningsSummary && (
+                      <div
+                        role="tabpanel"
+                        id="desktop-main-panel-scorecard"
+                        aria-labelledby="desktop-main-tab-scorecard"
+                      >
+                        <PlayerStats
+                          innings={selectedInningsSummary}
+                          viewState={viewState}
+                          onRetry={handleReconnect}
+                          defaultFull
+                        />
+                      </div>
+                    )
+                  )}
                 </div>
 
-                {/* Sticky Right Rail (4 cols) */}
+                {/* Sticky Right Rail (4 cols) — Predictions + Chat / Ask AI (full Leaderboard lives in top nav) */}
                 <aside
                   aria-label="Predictions and fan interaction"
-                  className="col-span-4 space-y-5 lg:sticky lg:top-[72px]"
+                  className="col-span-4 space-y-4 lg:sticky lg:top-[72px]"
                 >
                   <PredictionPanel
                     windowInfo={effectivePredictionWindow}
                     submittedBucket={effectiveSubmittedBucket}
+                    selectedBucket={selectedPredictionBucket}
+                    onSelectBucket={handleSelectPredictionBucket}
                     onSubmit={(bucket) => void handlePredictionSubmit(bucket)}
+                    isSubmitting={predictionSubmitting}
+                    submitError={predictionError}
+                    timing={predictionTiming}
+                    activePick={activePredictionPick}
+                    previousSettlement={latestSettlement}
+                    standing={userPredictionStanding}
                     currentUser={currentUser}
                     onRequestSignIn={() => setAuthModalOpen(true)}
                     connectionState={connectionState}
+                    matchStatus={liveMatchMeta?.status}
                     viewState={viewState}
-                    onRetry={() => setViewState("ready")}
-                    overrideStatus={predictionOverride}
+                    onRetry={handleReconnect}
                   />
 
-                  {/* Tabbed Community Dock — pastel tone follows active tab */}
                   <Card
-                    tone={
-                      railTab === "leaderboard"
-                        ? "butter"
-                        : railTab === "chat"
-                          ? "mint"
-                          : "periwinkle"
-                    }
+                    tone={railTab === "chat" ? "mint" : "periwinkle"}
                     className="overflow-hidden"
                   >
-                    <CardHeader className="px-3 pt-3 pb-1">
+                    <CardHeader className="px-3 py-2.5">
                       <SegmentedTabs<RailTab>
                         idPrefix="rail"
-                        ariaLabel="Community panels"
+                        ariaLabel="Fan panels"
                         size="sm"
                         className="w-full"
                         value={railTab}
                         onChange={setRailTab}
                         items={[
-                          { value: "leaderboard", label: "Board" },
                           { value: "chat", label: "Chat" },
                           { value: "ask", label: "Ask AI" },
                         ]}
                       />
                     </CardHeader>
-
-                    {railTab === "leaderboard" && (
-                      <div
-                        role="tabpanel"
-                        id="rail-panel-leaderboard"
-                        aria-labelledby="rail-tab-leaderboard"
-                      >
-                        <LeaderboardTable
-                          entries={effectiveLeaderboard}
-                          currentUser={currentUser}
-                          viewState={viewState}
-                          onRetry={() => setViewState("ready")}
-                          limit={5}
-                          embedded
-                        />
-                      </div>
-                    )}
 
                     {railTab === "chat" && (
                       <div
@@ -654,8 +872,12 @@ export function MatchCentre() {
                           connectionState={connectionState}
                           isApiLive={isApiLive}
                           viewState={viewState}
-                          onRetry={() => setViewState("ready")}
+                          onRetry={handleReconnect}
                           externalError={chatError}
+                          matchLabel={activeMatchShortLabel}
+                          liveMatches={liveMatchOptions}
+                          activeMatchId={activeMatchId}
+                          onSelectMatch={handleSwitchLiveMatchInPlace}
                           embedded
                         />
                       </div>
@@ -668,29 +890,24 @@ export function MatchCentre() {
                         aria-labelledby="rail-tab-ask"
                       >
                         <AskMatchPanel
-                          quickPrompts={MOCK_DATASET.quickAskPrompts}
-                          askCatalog={MOCK_DATASET.askCatalog}
-                          lastSeq={lastSeq}
+                          quickPrompts={QUICK_ASK_PROMPTS}
+                          lastSeq={liveMatch.lastSeq}
                           currentUser={currentUser}
                           onRequestSignIn={() => setAuthModalOpen(true)}
                           connectionState={connectionState}
-                          matchId={liveMatchMeta.id}
+                          matchId={activeMatchId}
+                          matchLabel={activeMatchShortLabel}
+                          liveMatches={liveMatchOptions}
+                          onSelectMatch={handleSwitchLiveMatchInPlace}
                           isApiLive={isApiLive}
                           authToken={authToken}
                           viewState={viewState}
-                          onRetry={() => setViewState("ready")}
+                          onRetry={handleReconnect}
                           embedded
                         />
                       </div>
                     )}
                   </Card>
-
-                  <CommentaryFeed
-                    balls={displayedBalls}
-                    viewState={viewState}
-                    onRetry={() => setViewState("ready")}
-                    limit={4}
-                  />
                 </aside>
               </div>
             )}
@@ -701,15 +918,15 @@ export function MatchCentre() {
             {mobileTab === "feed" && !mobileShowLiveDetail && (
               <MatchFeed
                 matches={matchCards}
-                liveMatchMeta={liveMatchMeta}
-                currentInnings={currentInningsSummary}
+                liveMatchMeta={liveMatchMeta ?? undefined}
+                currentInnings={currentInningsSummary ?? undefined}
                 balls={displayedBalls}
-                predictionWindow={MOCK_DATASET.predictionWindow}
-                submittedBucket={submittedBucket}
-                activeMatchId={liveMatchMeta.id}
+                predictionWindow={effectivePredictionWindow ?? undefined}
+                submittedBucket={effectiveSubmittedBucket}
+                activeMatchId={activeMatchId}
                 onSelectMatch={handleSelectMatch}
-                viewState={viewState}
-                onRetry={() => setViewState("ready")}
+                viewState={feedViewState}
+                onRetry={handleReconnect}
               />
             )}
 
@@ -718,20 +935,7 @@ export function MatchCentre() {
                 <RecentOvers
                   overs={recentOvers}
                   viewState={viewState}
-                  onRetry={() => setViewState("ready")}
-                  compact
-                />
-                {/* One-handed prediction access inside active mobile live feed */}
-                <PredictionPanel
-                  windowInfo={effectivePredictionWindow}
-                  submittedBucket={effectiveSubmittedBucket}
-                  onSubmit={(bucket) => void handlePredictionSubmit(bucket)}
-                  currentUser={currentUser}
-                  onRequestSignIn={() => setAuthModalOpen(true)}
-                  connectionState={connectionState}
-                  viewState={viewState}
-                  onRetry={() => setViewState("ready")}
-                  overrideStatus={predictionOverride}
+                  onRetry={handleReconnect}
                   compact
                 />
                 <BallTimeline
@@ -739,88 +943,114 @@ export function MatchCentre() {
                   filter={ballFilter}
                   onFilterChange={setBallFilter}
                   viewState={viewState}
-                  onRetry={() => setViewState("ready")}
+                  onRetry={handleReconnect}
                 />
+
+                {upcomingMatchCards.length > 0 && (
+                  <section aria-label="Upcoming matches" className="space-y-3 border-t border-border pt-4">
+                    <div className="flex items-center justify-between px-0.5">
+                      <h2 className="inline-flex items-center gap-2 text-[15px] font-bold tracking-[-0.02em] text-foreground">
+                        <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-secondary" />
+                        Upcoming Matches
+                      </h2>
+                      <span className="font-mono text-[10px] font-semibold text-foreground-subtle tabular-nums">
+                        {upcomingMatchCards.length} queued
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {upcomingMatchCards.map((m) => (
+                        <article
+                          key={m.id}
+                          className="rounded-xl border border-border bg-surface px-3.5 py-3"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px] text-foreground-muted">
+                            <span className="truncate font-medium">{m.series}</span>
+                            <span className="shrink-0 font-mono font-semibold uppercase text-foreground-subtle">
+                              {m.status === "upcoming" ? "Up next" : m.status}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-sm font-semibold text-foreground">
+                            {m.team1.name}{" "}
+                            <span className="font-normal text-foreground-subtle">vs</span>{" "}
+                            {m.team2.name}
+                          </p>
+                          {m.venue && (
+                            <p className="mt-0.5 truncate text-[11px] text-foreground-subtle">
+                              {m.venue}
+                            </p>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                )}
               </>
             )}
 
-            {mobileTab === "scorecard" && (
+            {mobileTab === "predict" && (
               <>
-                <PlayerStats
-                  innings={selectedInningsSummary}
+                <PredictionPanel
+                  windowInfo={effectivePredictionWindow}
+                  submittedBucket={effectiveSubmittedBucket}
+                  selectedBucket={selectedPredictionBucket}
+                  onSelectBucket={handleSelectPredictionBucket}
+                  onSubmit={(bucket) => void handlePredictionSubmit(bucket)}
+                  isSubmitting={predictionSubmitting}
+                  submitError={predictionError}
+                  timing={predictionTiming}
+                  activePick={activePredictionPick}
+                  previousSettlement={latestSettlement}
+                  standing={userPredictionStanding}
+                  currentUser={currentUser}
+                  onRequestSignIn={() => setAuthModalOpen(true)}
+                  connectionState={connectionState}
+                  matchStatus={liveMatchMeta?.status}
                   viewState={viewState}
-                  onRetry={() => setViewState("ready")}
-                  defaultFull
-                />
-                <RecentOvers
-                  overs={recentOvers}
-                  viewState={viewState}
-                  onRetry={() => setViewState("ready")}
+                  onRetry={handleReconnect}
                   compact
                 />
-                <CommentaryFeed
-                  balls={displayedBalls}
+                <LeaderboardTable
+                  entries={liveLeaderboard}
+                  currentUser={currentUser}
                   viewState={viewState}
-                  onRetry={() => setViewState("ready")}
-                  limit={5}
+                  onRetry={handleReconnect}
                 />
               </>
             )}
 
             {mobileTab === "fans" && (
-              <>
-                <SegmentedTabs<"chat" | "leaderboard">
-                  idPrefix="mobile-fans"
-                  ariaLabel="Fans view"
-                  size="sm"
-                  className="w-full"
-                  value={mobileFansSubTab}
-                  onChange={setMobileFansSubTab}
-                  items={[
-                    { value: "chat", label: "Fan Chat", badge: effectiveChatMessages.length },
-                    {
-                      value: "leaderboard",
-                      label: "Leaderboard",
-                      badge: effectiveLeaderboard.length,
-                    },
-                  ]}
-                />
-                {mobileFansSubTab === "chat" ? (
-                  <FanChat
-                    messages={effectiveChatMessages}
-                    onSendMessage={handleSendChat}
-                    currentUser={currentUser}
-                    onRequestSignIn={() => setAuthModalOpen(true)}
-                    connectionState={connectionState}
-                    isApiLive={isApiLive}
-                    viewState={viewState}
-                    onRetry={() => setViewState("ready")}
-                    externalError={chatError}
-                  />
-                ) : (
-                  <LeaderboardTable
-                    entries={effectiveLeaderboard}
-                    currentUser={currentUser}
-                    viewState={viewState}
-                    onRetry={() => setViewState("ready")}
-                  />
-                )}
-              </>
+              <FanChat
+                messages={effectiveChatMessages}
+                onSendMessage={handleSendChat}
+                currentUser={currentUser}
+                onRequestSignIn={() => setAuthModalOpen(true)}
+                connectionState={connectionState}
+                isApiLive={isApiLive}
+                viewState={viewState}
+                onRetry={handleReconnect}
+                externalError={chatError}
+                matchLabel={activeMatchShortLabel}
+                liveMatches={liveMatchOptions}
+                activeMatchId={activeMatchId}
+                onSelectMatch={handleSwitchLiveMatchInPlace}
+              />
             )}
 
             {mobileTab === "ask" && (
               <AskMatchPanel
-                quickPrompts={MOCK_DATASET.quickAskPrompts}
-                askCatalog={MOCK_DATASET.askCatalog}
-                lastSeq={lastSeq}
+                quickPrompts={QUICK_ASK_PROMPTS}
+                lastSeq={liveMatch.lastSeq}
                 currentUser={currentUser}
                 onRequestSignIn={() => setAuthModalOpen(true)}
                 connectionState={connectionState}
-                matchId={liveMatchMeta.id}
+                matchId={activeMatchId}
+                matchLabel={activeMatchShortLabel}
+                liveMatches={liveMatchOptions}
+                onSelectMatch={handleSwitchLiveMatchInPlace}
                 isApiLive={isApiLive}
                 authToken={authToken}
                 viewState={viewState}
-                onRetry={() => setViewState("ready")}
+                onRetry={handleReconnect}
               />
             )}
           </div>
@@ -829,11 +1059,15 @@ export function MatchCentre() {
 
       <footer className="hidden border-t border-border bg-surface py-4 lg:block">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 text-[11px] text-foreground-subtle">
-          <span>Krikbuzz Live · Stage 5 AI Integration</span>
+          <span>Krikbuzz Live · Real-time cricket match centre</span>
           <span className="font-mono text-foreground-muted">
             {isApiLive
-              ? `Live API + WS mode · seq ${lastSeq}`
-              : "Mock fallback mode · @krikbuzz/shared contracts"}
+              ? "Live updates enabled"
+              : liveMatch.source === "cache"
+                ? "Offline cached view"
+                : liveMatch.source === "loading"
+                  ? "Connecting…"
+                  : "Disconnected"}
           </span>
         </div>
       </footer>
@@ -843,7 +1077,6 @@ export function MatchCentre() {
       <AuthModal
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
-        demoUser={MOCK_DATASET.demoUser}
         isApiLive={isApiLive}
         onSignIn={(user, token) => {
           setCurrentUser(user);

@@ -90,7 +90,7 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
       resolve(WEB_DIR, 'components/match-centre/app-shell.tsx'),
       'utf8',
     );
-    for (const label of ['Feed', 'Live Match', 'Leaderboard', 'Scorecard', 'Fans', 'Ask AI']) {
+    for (const label of ['Feed', 'Live Match', 'Leaderboard', 'Fans', 'Ask AI']) {
       expect(shell, `Missing nav label: ${label}`).toContain(`"${label}"`);
     }
 
@@ -110,7 +110,7 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
       expect(prediction, `Missing prediction bucket: ${bucket}`).toContain(`"${bucket}"`);
     }
     expect(prediction, 'Mobile bucket buttons must have >=44px touch target').toMatch(
-      /min-h-\[64px\]/,
+      /min-h-\[(4[4-9]|[5-9]\d)px\]/,
     );
   });
 
@@ -156,7 +156,7 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
     expect(matchCentre).toMatch(/aria-live="polite"/);
     expect(matchCentre).toMatch(/id="main-content"/);
 
-    // Verify every major tab panel uses the unified Cricbuzz Pastel outer tone
+    // Verify every major panel uses its whisper-soft pastel rainbow tone without nested box soup
     for (const [rel, tone] of [
       ['components/match-centre/player-stats.tsx', 'tone="periwinkle"'],
       ['components/match-centre/leaderboard-table.tsx', 'tone="butter"'],
@@ -168,7 +168,7 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
       ['components/match-centre/prediction-panel.tsx', 'tone="peach"'],
     ] as const) {
       const src = readFileSync(resolve(WEB_DIR, rel), 'utf8');
-      expect(src, `${rel} should use pastel Card ${tone}`).toContain(tone);
+      expect(src, `${rel} should use soft pastel Card ${tone}`).toContain(tone);
     }
     const leaderboard = readFileSync(
       resolve(WEB_DIR, 'components/match-centre/leaderboard-table.tsx'),

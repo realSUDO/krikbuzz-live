@@ -19,17 +19,17 @@ export interface ButtonProps
 
 const variantClasses: Record<ButtonVariant, string> = {
   default:
-    "bg-surface text-foreground border border-border-strong hover:bg-surface-elevated shadow-sm",
+    "bg-surface text-foreground border border-border-strong hover:bg-surface-elevated",
   primary:
-    "bg-lime text-lime-foreground font-semibold border border-lime hover:bg-lime-hover shadow-sm",
+    "bg-lime text-lime-foreground font-semibold border border-lime hover:bg-lime-hover",
   secondary:
-    "bg-secondary-soft text-secondary border border-secondary-border hover:bg-[#FFD9C5]",
+    "bg-secondary-soft text-secondary border border-secondary-border hover:brightness-95",
   outline:
-    "bg-surface text-foreground border border-border-strong hover:bg-surface-elevated shadow-sm",
+    "bg-surface text-foreground border border-border-strong hover:bg-surface-elevated",
   ghost:
     "bg-transparent text-foreground-muted border border-transparent hover:text-foreground hover:bg-surface-elevated",
   destructive:
-    "bg-wicket-soft text-wicket border border-wicket-border hover:bg-[#FFD0DB]",
+    "bg-wicket-soft text-wicket border border-wicket-border hover:brightness-95",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {

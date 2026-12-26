@@ -52,7 +52,7 @@ export function SegmentedTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full bg-surface p-1 shadow-xs",
+        "inline-flex items-center gap-1 rounded-xl border border-foreground/[0.08] bg-foreground/[0.04] p-1",
         className
       )}
     >
@@ -73,12 +73,12 @@ export function SegmentedTabs<T extends string>({
             onClick={() => onChange(item.value)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
-              "inline-flex flex-1 items-center justify-center gap-1.5 rounded-full font-semibold whitespace-nowrap transition-colors duration-150",
+              "inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg font-semibold whitespace-nowrap transition-colors duration-150",
               size === "sm"
-                ? "h-8 px-3 text-xs"
-                : "h-9 px-3.5 text-xs sm:text-sm",
+                ? "h-7 px-3 text-xs"
+                : "h-8 px-3.5 text-xs sm:text-sm",
               active
-                ? "bg-lime text-lime-foreground shadow-xs"
+                ? "bg-surface text-foreground shadow-xs"
                 : "text-foreground-muted hover:text-foreground"
             )}
           >
@@ -89,8 +89,8 @@ export function SegmentedTabs<T extends string>({
                 className={cn(
                   "rounded-full px-1.5 py-0.5 text-[10px] font-mono tabular-nums",
                   active
-                    ? "bg-white/20 text-lime-foreground"
-                    : "bg-surface-elevated text-foreground-subtle"
+                    ? "bg-surface-elevated text-foreground-muted"
+                    : "bg-surface/60 text-foreground-subtle"
                 )}
               >
                 {item.badge}

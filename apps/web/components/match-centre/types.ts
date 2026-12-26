@@ -11,7 +11,7 @@ import type {
 export type ConnectionState = "live" | "reconnecting" | "offline" | "stale";
 export type ViewState = "ready" | "loading" | "empty" | "error";
 export type DesktopNavTab = "matches" | "match" | "leaderboard";
-export type MobileNavTab = "feed" | "scorecard" | "fans" | "ask";
+export type MobileNavTab = "feed" | "predict" | "fans" | "ask";
 export type MatchFeedStatus = "live" | "upcoming" | "result";
 export type MatchFeedFormat = "t20" | "odi" | "test";
 
@@ -33,7 +33,7 @@ export interface MatchCardSummary {
   creaseNote?: string;
   crr?: string;
 }
-export type RailTab = "leaderboard" | "chat" | "ask";
+export type RailTab = "chat" | "ask";
 export type BallFilter = "all" | "boundaries" | "wickets";
 export type PredictionStatus = "open" | "locked" | "submitted" | "settled";
 
@@ -99,6 +99,26 @@ export interface InningsSummary {
   };
   batters: BatterRow[];
   bowlers: BowlerRow[];
+  currentPartnership?: {
+    runs: number;
+    balls: number;
+    batter1Name: string;
+    batter2Name: string;
+  } | null;
+  lastWicket?: {
+    wicketNumber: number;
+    score: number;
+    overs: string;
+    batterName: string;
+    dismissal: string;
+  } | null;
+  fallOfWickets?: Array<{
+    wicketNumber: number;
+    score: number;
+    overs: string;
+    batterName: string;
+    dismissal: string;
+  }>;
 }
 
 export interface MatchMeta {
@@ -106,12 +126,13 @@ export interface MatchMeta {
   series: string;
   title: string;
   venue: string;
-  format: "T20";
+  format: string;
   maxOvers: number;
   status: MatchStatus;
   currentInnings: number;
   toss: string;
   target: number;
+  resultSummary: string | null;
   teamA: TeamInfo;
   teamB: TeamInfo;
   activeViewers: number;
@@ -120,8 +141,10 @@ export interface MatchMeta {
   currentPartnership: {
     runs: number;
     balls: number;
-  };
-  lastWicket: string;
+    batter1Name?: string;
+    batter2Name?: string;
+  } | null;
+  lastWicket: string | null;
 }
 
 export interface BallDetail extends BallEvent {
@@ -144,13 +167,14 @@ export interface PredictionWindow {
   over: number;
   status: PredictionStatus;
   previousSettlement: {
+    innings?: number;
     over: number;
     predictedBucket: PredictionBucket;
     actualRuns: number;
     actualBucket: PredictionBucket;
     pointsAwarded: 0 | 3 | 10;
     outcome: "exact" | "adjacent" | "miss";
-  };
+  } | null;
 }
 
 export interface MockDataset {

@@ -51,6 +51,7 @@ yarn-error.log*
 # artifacts
 brief.md
 phase-task-list.md
+notes.md
 
 # deployment
 private*

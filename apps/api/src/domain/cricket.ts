@@ -2,8 +2,11 @@ import type {
   BatterStats,
   BowlerStats,
   ExtraType,
+  FallOfWicket,
   OverSummary,
+  PartnershipSnapshot,
   PlayerRecord,
+  PlayerRole,
   PredictionBucket,
   ScoreSnapshot,
   WicketType,
@@ -16,6 +19,18 @@ export type DeliveryOutcome = {
   isWicket: boolean;
   wicketType: WicketType | null;
   dismissedSide?: 'striker' | 'non_striker';
+};
+
+export type DeliveryContext = {
+  inningsNumber?: 1 | 2;
+  legalBalls?: number;
+  maxOvers?: number;
+  totalRuns?: number;
+  wickets?: number;
+  target?: number | null;
+  strikerRole?: PlayerRole;
+  strikerBallsFaced?: number;
+  isFreeHit?: boolean;
 };
 
 export type PersistedDeliveryLike = {
@@ -64,6 +79,7 @@ export type InningsState = {
   battingOrder: string[];
   bowlingRotation: string[];
   dismissedIds: Set<string>;
+  oversBowledByBowler?: Map<string, number>;
 };
 
 export type AppliedDeliveryResult = {
@@ -191,13 +207,87 @@ export function getBowlingRotation(players: PlayerRecord[]): string[] {
   return chosen.slice(0, Math.min(5, chosen.length)).map((p) => p.id);
 }
 
+export function getMaxOversPerBowler(maxOvers: number): number {
+  return Math.max(1, Math.ceil(maxOvers / 5));
+}
+
+export function isNextBallFreeHit(deliveries: PersistedDeliveryLike[]): boolean {
+  // Walk backward skipping wides — wides do NOT consume an active free hit.
+  for (let i = deliveries.length - 1; i >= 0; i -= 1) {
+    const ball = deliveries[i]!;
+    if (ball.extraType === 'wide') continue;
+    return ball.extraType === 'no_ball';
+  }
+  return false;
+}
+
+export function computeCompletedOversByBowler(
+  deliveries: PersistedDeliveryLike[],
+): Map<string, number> {
+  const legalByBowler = new Map<string, number>();
+  for (const ball of deliveries) {
+    if (!ball.isLegal) continue;
+    legalByBowler.set(
+      ball.bowlerId,
+      (legalByBowler.get(ball.bowlerId) ?? 0) + 1,
+    );
+  }
+  const overs = new Map<string, number>();
+  for (const [id, legal] of legalByBowler) {
+    overs.set(id, Math.floor(legal / 6));
+  }
+  return overs;
+}
+
 export function pickNextBowler(
   rotation: string[],
   currentBowlerId: string,
   completedOvers: number,
+  options?: {
+    oversBowledByBowler?: Map<string, number>;
+    maxOversPerBowler?: number;
+  },
 ): string {
   if (rotation.length === 0) return currentBowlerId;
   if (rotation.length === 1) return rotation[0]!;
+
+  const oversMap = options?.oversBowledByBowler;
+  const maxPerBowler = options?.maxOversPerBowler;
+
+  // Context-aware T20 rotation: never consecutive overs, enforce 4-over max quota,
+  // and balance overs fairly with phase-friendly offset so patterns stay varied.
+  if (oversMap && maxPerBowler !== undefined) {
+    const eligible = rotation.filter(
+      (id) => id !== currentBowlerId && (oversMap.get(id) ?? 0) < maxPerBowler,
+    );
+    if (eligible.length > 0) {
+      const startOffset =
+        completedOvers >= 15
+          ? 0 // Death: strike pacers at top of rotation
+          : completedOvers >= 6
+            ? 2 // Middle: vary spin/all-rounders
+            : (completedOvers - 1) % eligible.length; // Powerplay: rotate openers cleanly
+
+      let bestId = eligible[startOffset % eligible.length]!;
+      let bestOvers = oversMap.get(bestId) ?? 0;
+
+      for (let i = 0; i < eligible.length; i += 1) {
+        const candidateId = eligible[(startOffset + i) % eligible.length]!;
+        const candidateOvers = oversMap.get(candidateId) ?? 0;
+        if (candidateOvers < bestOvers) {
+          bestId = candidateId;
+          bestOvers = candidateOvers;
+        }
+      }
+      return bestId;
+    }
+
+    // Graceful fallback if every bowler in a small roster already hit quota
+    const nonConsecutive = rotation.filter((id) => id !== currentBowlerId);
+    if (nonConsecutive.length > 0) {
+      return nonConsecutive[completedOvers % nonConsecutive.length]!;
+    }
+  }
 
   const candidate = rotation[completedOvers % rotation.length]!;
   if (candidate !== currentBowlerId) return candidate;
@@ -344,6 +434,12 @@ export function applyDelivery(
       state.bowlingRotation,
       state.bowlerId,
       Math.floor(snapshotLegalBalls / 6),
+      state.oversBowledByBowler
+        ? {
+            oversBowledByBowler: state.oversBowledByBowler,
+            maxOversPerBowler: getMaxOversPerBowler(state.maxOvers),
+          }
+        : undefined,
     );
   }
 
@@ -423,12 +519,17 @@ export function deriveActiveCrease(
   let bowlerId = rotation[0] ?? bowlingPlayers[0]?.id ?? '';
   let lastBowlerId: string | null = null;
   const dismissedIds = new Set<string>();
+  const legalByBowler = new Map<string, number>();
   const battingOrder = orderedBatters.map((p) => p.id);
 
   for (const ball of deliveries) {
     strikerId = ball.strikerId;
     nonStrikerId = ball.nonStrikerId;
     bowlerId = ball.bowlerId;
+
+    if (ball.isLegal) {
+      legalByBowler.set(bowlerId, (legalByBowler.get(bowlerId) ?? 0) + 1);
+    }
 
     if (ball.isWicket && ball.dismissedPlayerId) {
       dismissedIds.add(ball.dismissedPlayerId);
@@ -466,10 +567,15 @@ export function deriveActiveCrease(
     if (ball.isLegal && ball.snapshotLegalBalls % 6 === 0) {
       [nextStriker, nextNonStriker] = [nextNonStriker, nextStriker];
       lastBowlerId = bowlerId;
+      const oversBowled = new Map<string, number>();
+      for (const [id, legal] of legalByBowler) {
+        oversBowled.set(id, Math.floor(legal / 6));
+      }
       bowlerId = pickNextBowler(
         rotation,
         bowlerId,
         Math.floor(ball.snapshotLegalBalls / 6),
+        { oversBowledByBowler: oversBowled, maxOversPerBowler: 4 },
       );
     }
 
@@ -683,6 +789,67 @@ export function computeBowlerStats(
   });
 }
 
+export function computeFallOfWickets(
+  deliveries: PersistedDeliveryLike[],
+  playersById: Map<string, PlayerRecord>,
+): FallOfWicket[] {
+  const fow: FallOfWicket[] = [];
+  let legalBalls = 0;
+  let score = 0;
+  let wicketNumber = 0;
+
+  for (const ball of deliveries) {
+    score += ball.totalRuns;
+    if (ball.isLegal) {
+      legalBalls += 1;
+    }
+    if (ball.isWicket) {
+      wicketNumber += 1;
+      const dismissedId = ball.dismissedPlayerId ?? ball.strikerId;
+      const batterName = playersById.get(dismissedId)?.name ?? 'Batter';
+      const bowlerName = playersById.get(ball.bowlerId)?.name ?? 'Bowler';
+      const dismissal = formatDismissal(ball.wicketType, bowlerName);
+      fow.push({
+        wicketNumber,
+        score,
+        overs: formatOvers(legalBalls),
+        batterName,
+        dismissal,
+      });
+    }
+  }
+
+  return fow;
+}
+
+export function computeCurrentPartnership(
+  deliveries: PersistedDeliveryLike[],
+  playersById: Map<string, PlayerRecord>,
+  activeStrikerId: string,
+  activeNonStrikerId: string,
+  inningsCompleted: boolean,
+): PartnershipSnapshot | null {
+  if (inningsCompleted || deliveries.length === 0) return null;
+
+  let runs = 0;
+  let balls = 0;
+  for (let i = deliveries.length - 1; i >= 0; i -= 1) {
+    const ball = deliveries[i]!;
+    if (ball.isWicket) break;
+    runs += ball.totalRuns;
+    if (ball.extraType !== 'wide') {
+      balls += 1;
+    }
+  }
+
+  return {
+    runs,
+    balls,
+    batter1Name: playersById.get(activeStrikerId)?.name ?? 'Batter',
+    batter2Name: playersById.get(activeNonStrikerId)?.name ?? 'Batter',
+  };
+}
+
 export function computeRecentOvers(
   deliveries: PersistedDeliveryLike[],
   playersById: Map<string, PlayerRecord>,
@@ -727,62 +894,277 @@ export function computeRecentOvers(
   );
 }
 
-export function generateDeliveryOutcome(rng: () => number = Math.random): DeliveryOutcome {
-  const roll = rng();
+type OutcomeWeights = {
+  dot: number;
+  one: number;
+  two: number;
+  three: number;
+  four: number;
+  six: number;
+  wide: number;
+  noBall: number;
+  bye: number;
+  legBye: number;
+  wicket: number;
+};
 
-  // Weighted T20 probabilities (~8.1–8.5 RPO, occasional extras & wickets)
-  if (roll < 0.28) {
-    return { batterRuns: 0, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
-  }
-  if (roll < 0.60) {
-    return { batterRuns: 1, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
-  }
-  if (roll < 0.70) {
-    return { batterRuns: 2, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
-  }
-  if (roll < 0.72) {
-    return { batterRuns: 3, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
-  }
-  if (roll < 0.84) {
-    return { batterRuns: 4, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
-  }
-  if (roll < 0.90) {
-    return { batterRuns: 6, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
-  }
-  if (roll < 0.935) {
-    return { batterRuns: 0, extraType: 'wide', extraRuns: 1, isWicket: false, wicketType: null };
-  }
-  if (roll < 0.95) {
-    const offBat = rng() < 0.35 ? 4 : rng() < 0.65 ? 1 : 0;
-    return { batterRuns: offBat, extraType: 'no_ball', extraRuns: 1, isWicket: false, wicketType: null };
-  }
-  if (roll < 0.96) {
-    return { batterRuns: 0, extraType: 'bye', extraRuns: 1, isWicket: false, wicketType: null };
-  }
-  if (roll < 0.97) {
-    return { batterRuns: 0, extraType: 'leg_bye', extraRuns: 1, isWicket: false, wicketType: null };
+function getPhaseWeights(overIndex: number, maxOvers: number): OutcomeWeights {
+  const ppEnd = Math.max(1, Math.round(maxOvers * 0.3)); // Over 6 in T20
+  const midEnd = Math.max(ppEnd + 1, Math.round(maxOvers * 0.75)); // Over 15 in T20
+
+  // Powerplay (overs 1–6): restrictions up → crisp 4s & dots, moderate wickets
+  if (overIndex < ppEnd) {
+    return {
+      dot: 0.38,
+      one: 0.25,
+      two: 0.06,
+      three: 0.01,
+      four: 0.145,
+      six: 0.055,
+      wide: 0.032,
+      noBall: 0.006,
+      bye: 0.005,
+      legBye: 0.014,
+      wicket: 0.043,
+    };
   }
 
-  const wRoll = rng();
-  const wicketType: WicketType =
-    wRoll < 0.45
-      ? 'caught'
-      : wRoll < 0.65
-        ? 'bowled'
-        : wRoll < 0.78
-          ? 'lbw'
-          : wRoll < 0.88
-            ? 'run_out'
-            : wRoll < 0.96
-              ? 'stumped'
-              : 'hit_wicket';
+  // Middle overs (overs 7–15): rotation squeeze, more 1s/2s, fewer boundaries
+  if (overIndex < midEnd) {
+    return {
+      dot: 0.31,
+      one: 0.39,
+      two: 0.08,
+      three: 0.008,
+      four: 0.085,
+      six: 0.042,
+      wide: 0.026,
+      noBall: 0.004,
+      bye: 0.005,
+      legBye: 0.012,
+      wicket: 0.038,
+    };
+  }
 
+  // Death overs (overs 16–20): aggressive hitting, yorker wickets, extra wides
   return {
-    batterRuns: 0,
-    extraType: 'none',
-    extraRuns: 0,
-    isWicket: true,
-    wicketType,
-    dismissedSide: wicketType === 'run_out' && rng() < 0.4 ? 'non_striker' : 'striker',
+    dot: 0.26,
+    one: 0.27,
+    two: 0.09,
+    three: 0.01,
+    four: 0.135,
+    six: 0.105,
+    wide: 0.042,
+    noBall: 0.009,
+    bye: 0.006,
+    legBye: 0.01,
+    wicket: 0.063,
   };
+}
+
+function normalizePick(weights: OutcomeWeights, roll: number): keyof OutcomeWeights {
+  const keys = Object.keys(weights) as Array<keyof OutcomeWeights>;
+  const total = keys.reduce((sum, key) => sum + Math.max(0, weights[key]), 0);
+  let target = roll * total;
+  for (const key of keys) {
+    const val = Math.max(0, weights[key]);
+    target -= val;
+    if (target <= 0) return key;
+  }
+  return 'dot';
+}
+
+export function generateDeliveryOutcome(
+  rng: () => number = Math.random,
+  context: DeliveryContext = {},
+): DeliveryOutcome {
+  const maxOvers = context.maxOvers ?? 20;
+  const legalBalls = context.legalBalls ?? 0;
+  const overIndex = Math.floor(legalBalls / 6);
+  const w = getPhaseWeights(overIndex, maxOvers);
+
+  // 1. Batter role adjustment (tailenders don't bat like top-order batters)
+  const role = context.strikerRole ?? 'batter';
+  if (role === 'bowler') {
+    w.dot *= 1.38;
+    w.four *= 0.48;
+    w.six *= 0.32;
+    w.one *= 0.85;
+    w.wicket *= 1.75;
+  } else if (role === 'all_rounder') {
+    w.six *= 1.12;
+    w.wicket *= 1.08;
+  }
+
+  // 2. Set-batter curve based on balls faced
+  const ballsFaced = context.strikerBallsFaced ?? 6;
+  if (role !== 'bowler') {
+    if (ballsFaced <= 3) {
+      w.dot *= 1.18;
+      w.wicket *= 1.25;
+      w.four *= 0.85;
+      w.six *= 0.72;
+    } else if (ballsFaced >= 35) {
+      // Deep innings: still timing the ball well, but fatigue/slog risk creeps back up
+      w.dot *= 0.82;
+      w.four *= 1.12;
+      w.six *= 1.2;
+      w.wicket *= 1.18;
+    } else if (ballsFaced >= 22) {
+      w.dot *= 0.84;
+      w.four *= 1.14;
+      w.six *= 1.18;
+      w.wicket *= 0.96;
+    } else if (ballsFaced >= 11) {
+      w.dot *= 0.89;
+      w.four *= 1.1;
+      w.six *= 1.12;
+      w.wicket *= 0.92;
+    }
+  }
+
+  // 3. Innings 2 chase pressure (required run rate)
+  if (
+    context.inningsNumber === 2 &&
+    context.target !== null &&
+    context.target !== undefined &&
+    context.totalRuns !== undefined
+  ) {
+    const ballsLeft = Math.max(1, maxOvers * 6 - legalBalls);
+    const runsNeeded = Math.max(0, context.target - context.totalRuns);
+    const rrr = runsNeeded / (ballsLeft / 6);
+
+    if (rrr <= 6.5) {
+      // Comfortable cruise — minimize silly wickets
+      w.one *= 1.14;
+      w.dot *= 1.08;
+      w.six *= 0.72;
+      w.wicket *= 0.78;
+    } else if (rrr >= 12.5) {
+      // Desperate hitting — high ceiling, steep collapse risk under scoreboard pressure
+      w.six *= 1.3;
+      w.four *= 1.13;
+      w.dot *= 1.04;
+      w.one *= 0.78;
+      w.wicket *= 1.44;
+    } else if (rrr >= 9.5) {
+      // Elevated chase pressure — harder to clear the rope cleanly
+      w.six *= 1.11;
+      w.four *= 1.06;
+      w.dot *= 1.02;
+      w.wicket *= 1.18;
+    }
+
+    // Final-over nerves when a tight chase goes down to the last 6 balls
+    if (ballsLeft <= 6 && runsNeeded > 0 && runsNeeded <= 16) {
+      w.dot *= 1.12;
+      w.wicket *= 1.15;
+      w.two *= 1.1;
+    }
+  }
+
+  // 4. Lower-order caution when wickets have piled up before death overs
+  const wicketsLost = context.wickets ?? 0;
+  if (wicketsLost >= 5 && overIndex < Math.round(maxOvers * 0.75)) {
+    w.dot *= 1.1;
+    w.one *= 1.06;
+    w.six *= 0.85;
+    w.wicket *= 0.92;
+  }
+
+  // 5. Free hit after a no-ball: batter swings harder, non-run-out wickets impossible
+  if (context.isFreeHit) {
+    w.four *= 1.55;
+    w.six *= 1.9;
+    w.dot *= 0.65;
+    w.wicket *= 0.12; // Only run_out allowed below
+  }
+
+  const pick = normalizePick(w, rng());
+
+  switch (pick) {
+    case 'dot':
+      return { batterRuns: 0, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
+    case 'one':
+      return { batterRuns: 1, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
+    case 'two':
+      return { batterRuns: 2, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
+    case 'three':
+      return { batterRuns: 3, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
+    case 'four':
+      return { batterRuns: 4, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
+    case 'six':
+      return { batterRuns: 6, extraType: 'none', extraRuns: 0, isWicket: false, wicketType: null };
+    case 'wide':
+      return {
+        batterRuns: 0,
+        extraType: 'wide',
+        extraRuns: rng() < 0.08 ? 2 : 1,
+        isWicket: false,
+        wicketType: null,
+      };
+    case 'noBall': {
+      const nbRoll = rng();
+      const offBat = nbRoll < 0.4 ? 0 : nbRoll < 0.7 ? 1 : nbRoll < 0.9 ? 4 : 6;
+      return {
+        batterRuns: offBat,
+        extraType: 'no_ball',
+        extraRuns: 1,
+        isWicket: false,
+        wicketType: null,
+      };
+    }
+    case 'bye':
+      return {
+        batterRuns: 0,
+        extraType: 'bye',
+        extraRuns: rng() < 0.15 ? 2 : 1,
+        isWicket: false,
+        wicketType: null,
+      };
+    case 'legBye':
+      return {
+        batterRuns: 0,
+        extraType: 'leg_bye',
+        extraRuns: rng() < 0.18 ? 2 : 1,
+        isWicket: false,
+        wicketType: null,
+      };
+    case 'wicket': {
+      if (context.isFreeHit) {
+        return {
+          batterRuns: 0,
+          extraType: 'none',
+          extraRuns: 0,
+          isWicket: true,
+          wicketType: 'run_out',
+          dismissedSide: rng() < 0.4 ? 'non_striker' : 'striker',
+        };
+      }
+
+      const wRoll = rng();
+      const wicketType: WicketType =
+        wRoll < 0.64
+          ? 'caught'
+          : wRoll < 0.81
+            ? 'bowled'
+            : wRoll < 0.885
+              ? 'lbw'
+              : wRoll < 0.965
+                ? 'run_out'
+                : wRoll < 0.996
+                  ? 'stumped'
+                  : 'hit_wicket';
+
+      return {
+        batterRuns: 0,
+        extraType: 'none',
+        extraRuns: 0,
+        isWicket: true,
+        wicketType,
+        dismissedSide:
+          wicketType === 'run_out' && rng() < 0.4 ? 'non_striker' : 'striker',
+      };
+    }
+  }
 }

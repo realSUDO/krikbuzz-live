@@ -1,19 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PublicUser } from "@krikbuzz/shared";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
 import {
   IconSend,
   IconShieldAlert,
   IconSparkles,
   IconWifiOff,
 } from "@/components/ui/icons";
+import type { ChatMatchOption } from "@/components/match-centre/fan-chat";
 import {
   ListSkeleton,
-  SectionEmpty,
   SectionError,
 } from "@/components/match-centre/state-views";
 import { askMatch } from "@/lib/live-match-client";
@@ -61,12 +60,14 @@ async function requestLiveAnswer(
 
 export function AskMatchPanel({
   quickPrompts,
-  askCatalog,
   lastSeq,
   currentUser,
   onRequestSignIn,
   connectionState,
   matchId,
+  matchLabel,
+  liveMatches = [],
+  onSelectMatch,
   isApiLive = false,
   authToken = null,
   viewState = "ready",
@@ -74,12 +75,14 @@ export function AskMatchPanel({
   embedded = false,
 }: {
   quickPrompts: string[];
-  askCatalog: Record<string, Omit<MockAskItem, "id">>;
   lastSeq: number;
   currentUser: PublicUser | null;
   onRequestSignIn: () => void;
   connectionState: ConnectionState;
   matchId?: string;
+  matchLabel?: string;
+  liveMatches?: ChatMatchOption[];
+  onSelectMatch?: (matchId: string) => void;
   isApiLive?: boolean;
   authToken?: string | null;
   viewState?: ViewState;
@@ -88,89 +91,73 @@ export function AskMatchPanel({
 }) {
   const [question, setQuestion] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [askError, setAskError] = useState<{
-    question: string;
-    message: string;
-  } | null>(null);
-  const [history, setHistory] = useState<MockAskItem[]>(
-    isApiLive
-      ? []
-      : [
-          {
-            id: "ask-seed",
-            ...askCatalog["who is the top scorer?"],
-          },
-        ]
-  );
+  const [errorByMatch, setErrorByMatch] = useState<
+    Record<string, { question: string; message: string } | null>
+  >({});
+  // Keyed per matchId so switching live matches never shows answers from another match
+  const [historyByMatch, setHistoryByMatch] = useState<
+    Record<string, MockAskItem[]>
+  >({});
+  const scrollEndRef = useRef<HTMLDivElement | null>(null);
 
-  const visibleHistory = isApiLive
-    ? history.filter((item) => item.id !== "ask-seed")
-    : history;
+  const threadKey = matchId ?? "default";
+  const history = historyByMatch[threadKey] ?? [];
+  const askError = errorByMatch[threadKey] ?? null;
   const isOffline = connectionState === "offline";
+  const showMatchPicker = liveMatches.length > 1 && Boolean(onSelectMatch);
+
+  // Chronological order (oldest -> newest) like modern AI / livestream chats
+  useEffect(() => {
+    scrollEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [history.length, isLoading, threadKey]);
 
   async function submitQuestion(raw: string) {
     const trimmed = raw.trim();
     if (!trimmed || isOffline || !currentUser || isLoading) return;
 
-    setAskError(null);
+    setErrorByMatch((prev) => ({ ...prev, [threadKey]: null }));
     setIsLoading(true);
     setQuestion("");
 
-    if (isApiLive) {
-      if (!matchId || !authToken) {
-        setAskError({
+    if (!isApiLive || !matchId || !authToken) {
+      setErrorByMatch((prev) => ({
+        ...prev,
+        [threadKey]: {
           question: trimmed,
-          message: "Please sign in to ask questions about the live match.",
-        });
-        setIsLoading(false);
-        return;
-      }
-
-      const result = await requestLiveAnswer(matchId, authToken, trimmed);
-
-      if (!result.ok) {
-        setAskError({
-          question: trimmed,
-          message: result.message,
-        });
-        setIsLoading(false);
-        return;
-      }
-
-      const item: MockAskItem = {
-        id: result.id,
-        question: trimmed,
-        answer: result.answer,
-        groundedSeq: result.groundedSeq ?? lastSeq,
-        refused: result.refused,
-        factsUsed: result.factsUsed,
-        latencyMs: result.latencyMs,
-      };
-      setHistory((prev) => [item, ...prev].slice(0, 6));
+          message: !isApiLive
+            ? "Live server unreachable."
+            : "Sign in to ask questions.",
+        },
+      }));
       setIsLoading(false);
       return;
     }
 
-    window.setTimeout(() => {
-      const key = trimmed.toLowerCase();
-      const matched = askCatalog[key];
+    const result = await requestLiveAnswer(matchId, authToken, trimmed);
 
-      const item: MockAskItem = matched
-        ? { id: `ask-${Date.now()}`, ...matched, groundedSeq: lastSeq }
-        : {
-            id: `ask-${Date.now()}`,
-            question: trimmed,
-            answer:
-              "I do not have enough grounded match data to answer that reliably. Try asking about current score, run rate, top scorer, or target equation.",
-            groundedSeq: lastSeq,
-            refused: true,
-            factsUsed: ["policy:strict_grounding_refusal"],
-            latencyMs: 240,
-          };
-
-      setHistory((prev) => [item, ...prev].slice(0, 4));
+    if (!result.ok) {
+      setErrorByMatch((prev) => ({
+        ...prev,
+        [threadKey]: { question: trimmed, message: result.message },
+      }));
       setIsLoading(false);
-    }, 450);
+      return;
+    }
+
+    const item: MockAskItem = {
+      id: result.id,
+      question: trimmed,
+      answer: result.answer,
+      groundedSeq: result.groundedSeq ?? lastSeq,
+      refused: result.refused,
+      factsUsed: result.factsUsed,
+      latencyMs: result.latencyMs,
+    };
+    setHistoryByMatch((prev) => ({
+      ...prev,
+      [threadKey]: [...(prev[threadKey] ?? []), item].slice(-10),
+    }));
+    setIsLoading(false);
   }
 
   function handleFormSubmit(e: React.FormEvent) {
@@ -178,159 +165,209 @@ export function AskMatchPanel({
     void submitQuestion(question);
   }
 
+  const headerStrip = (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-foreground/[0.08] px-3.5 py-2">
+      <div className="flex items-center gap-2">
+        <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-boundary" />
+        <h2 className="inline-flex items-center gap-1.5 text-base font-semibold leading-snug tracking-[-0.015em] text-foreground">
+          <IconSparkles size={14} className="text-boundary" />
+          Ask AI
+        </h2>
+        {!showMatchPicker && matchLabel && (
+          <span className="text-xs font-medium text-foreground-subtle">
+            {matchLabel}
+          </span>
+        )}
+      </div>
+
+      {showMatchPicker && (
+        <div
+          role="group"
+          aria-label="Select live match for Ask AI"
+          className="flex items-center gap-1 overflow-x-auto no-scrollbar"
+        >
+          {liveMatches.map((m) => {
+            const active = m.id === matchId;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onSelectMatch?.(m.id)}
+                className={cn(
+                  "shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold transition-colors",
+                  active
+                    ? "bg-lime text-lime-foreground"
+                    : "bg-foreground/[0.06] text-foreground-muted hover:text-foreground"
+                )}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
   const innerBody = (
-    <div className={cn("flex flex-col gap-3", embedded ? "p-3" : "px-4 pb-4")}>
+    <div className="flex flex-col">
+      {embedded && showMatchPicker && headerStrip}
+
       {viewState === "loading" && (
-        <div className="rounded-xl bg-surface p-3 shadow-xs">
+        <div className="p-3.5">
           <ListSkeleton rows={3} />
         </div>
       )}
       {viewState === "error" && (
-        <SectionError
-          title="Ask the Match unavailable"
-          description="AI Q&A runs independently from live score delivery and can be retried without losing balls."
-          onRetry={onRetry}
-        />
-      )}
-      {viewState === "empty" && (
-        <SectionEmpty
-          title="No questions asked yet"
-          description="Ask about scores, batters, bowlers, or chase equations using bounded match facts."
-        />
+        <div className="p-3.5">
+          <SectionError title="Ask AI unavailable" onRetry={onRetry} />
+        </div>
       )}
 
       {viewState === "ready" && (
         <>
-          {/* White quick-prompt pills */}
-          <div className="flex flex-wrap gap-1.5">
-            {quickPrompts.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                disabled={isOffline || !currentUser || isLoading}
-                onClick={() => void submitQuestion(prompt)}
-                className={cn(
-                  "rounded-full bg-surface px-3 py-1.5 text-left text-[11px] font-semibold text-foreground-muted shadow-xs transition-colors",
-                  "hover:bg-pastel-sky hover:text-lime disabled:cursor-not-allowed disabled:opacity-45"
-                )}
-              >
-                {prompt}
-              </button>
-            ))}
-          </div>
-
-          {/* Grounded Q&A Cards */}
           <div
             aria-live="polite"
             className={cn(
-              "kb-scroll space-y-2.5 overflow-y-auto",
-              embedded ? "max-h-[290px]" : "max-h-[380px]"
+              "kb-scroll flex flex-col gap-3 overflow-y-auto px-3.5 py-3",
+              embedded ? "h-[300px]" : "h-[380px]"
             )}
           >
+            {/* Empty state — compact quick-prompt chips only when thread is empty */}
+            {!isLoading && history.length === 0 && !askError && (
+              <div className="mt-auto space-y-2.5 py-2">
+                <p className="text-xs text-foreground-muted">
+                  Ask anything about {matchLabel ?? "this match"}:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {quickPrompts.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      disabled={isOffline || isLoading}
+                      onClick={() => {
+                        if (!currentUser) {
+                          onRequestSignIn();
+                          return;
+                        }
+                        void submitQuestion(prompt);
+                      }}
+                      className="rounded-full border border-foreground/[0.12] bg-foreground/[0.04] px-3 py-1.5 text-left text-[11px] font-medium text-foreground transition-colors hover:border-lime-border hover:bg-lime-soft/50 disabled:opacity-45"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Chat bubbles — user right, AI left */}
+            {history.map((item) => (
+              <div key={item.id} className="space-y-2">
+                <div className="flex justify-end">
+                  <p className="max-w-[82%] rounded-2xl rounded-br-sm bg-lime px-3 py-2 text-[13px] leading-snug text-lime-foreground">
+                    {item.question}
+                  </p>
+                </div>
+
+                <div className="flex items-start gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full",
+                      item.refused
+                        ? "bg-six-soft text-stale"
+                        : "bg-boundary-soft text-boundary"
+                    )}
+                  >
+                    {item.refused ? (
+                      <IconShieldAlert size={11} />
+                    ) : (
+                      <IconSparkles size={11} />
+                    )}
+                  </span>
+                  <p
+                    className={cn(
+                      "max-w-[88%] text-[13px] leading-relaxed",
+                      item.refused
+                        ? "rounded-xl bg-six-soft px-3 py-2 text-foreground"
+                        : "text-foreground"
+                    )}
+                  >
+                    {item.answer}
+                  </p>
+                </div>
+              </div>
+            ))}
+
             {isLoading && (
-              <div className="rounded-xl bg-surface px-3.5 py-3 text-xs font-medium text-lime shadow-xs">
-                Checking bounded match facts through seq #{lastSeq}…
+              <div className="flex items-center gap-2 text-xs text-foreground-muted">
+                <IconSparkles size={13} className="animate-pulse text-boundary" />
+                <span>Checking live stats…</span>
               </div>
             )}
 
             {askError && (
               <div
                 role="alert"
-                className="rounded-xl border border-wicket-border bg-pastel-rose px-3.5 py-3 text-xs text-wicket shadow-xs"
+                className="rounded-xl bg-wicket-soft px-3 py-2 text-xs text-wicket"
               >
-                <p className="font-semibold">{askError.message}</p>
+                <p>{askError.message}</p>
                 <button
                   type="button"
                   disabled={isLoading || isOffline}
                   onClick={() => void submitQuestion(askError.question)}
-                  className="mt-2 rounded-full bg-surface px-3 py-1 text-[11px] font-bold text-foreground shadow-xs transition-colors hover:bg-surface-sunken disabled:opacity-50"
+                  className="mt-1.5 font-semibold text-foreground underline disabled:opacity-50"
                 >
-                  Retry question
+                  Retry
                 </button>
               </div>
             )}
 
-            {!isLoading && visibleHistory.length === 0 && !askError && (
-              <div className="rounded-xl bg-surface/80 px-3.5 py-3 text-xs text-foreground-muted shadow-xs">
-                Ask about current score, run rate, top batters, bowlers, or chase equations. Answers are grounded strictly in live match facts.
-              </div>
-            )}
-
-            {visibleHistory.map((item) => (
-              <article
-                key={item.id}
-                className={cn(
-                  "rounded-xl p-3.5 text-xs shadow-xs",
-                  item.refused
-                    ? "border border-six-border bg-pastel-butter"
-                    : "bg-surface"
-                )}
-              >
-                <p className="font-bold text-foreground">{item.question}</p>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-foreground/90">
-                  {item.answer}
-                </p>
-
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-full bg-surface-sunken px-3 py-1 text-[10px] font-mono tabular-nums">
-                  {item.refused ? (
-                    <span className="inline-flex items-center gap-1 font-semibold text-stale">
-                      <IconShieldAlert size={11} />
-                      Refused · Out of scope
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 font-semibold text-lime">
-                      <IconSparkles size={11} />
-                      Grounded at seq #{item.groundedSeq}
-                    </span>
-                  )}
-                  <span className="text-foreground-subtle">{item.latencyMs}ms</span>
-                </div>
-              </article>
-            ))}
+            <div ref={scrollEndRef} />
           </div>
 
-          {/* White pill composer */}
-          {isOffline ? (
-            <div className="flex items-center gap-2 rounded-full bg-surface px-4 py-2.5 text-xs font-medium text-foreground-muted shadow-xs">
-              <IconWifiOff size={14} className="shrink-0 text-offline" />
-              <span>Ask the Match is paused while offline.</span>
-            </div>
-          ) : !currentUser ? (
-            <div className="flex items-center justify-between gap-3 rounded-full bg-surface py-1.5 pl-4 pr-1.5 shadow-xs">
-              <p className="truncate text-xs font-medium text-foreground-muted">
-                Sign in to ask match questions
-              </p>
-              <Button variant="primary" size="sm" onClick={onRequestSignIn}>
-                Sign in
-              </Button>
-            </div>
-          ) : (
-            <form onSubmit={handleFormSubmit} className="space-y-1.5">
-              <div className="flex items-center gap-2 rounded-full bg-surface p-1.5 pl-3 shadow-xs">
-                <Input
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  placeholder="Ask about batters, bowlers, run rate…"
-                  aria-label="Ask a question about the match"
-                  disabled={isLoading}
-                  className="h-9 border-0 bg-transparent px-1 text-sm shadow-none focus-visible:ring-0"
-                />
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="icon"
-                  className="h-9 w-9 shrink-0"
-                  disabled={isLoading || !question.trim()}
-                  aria-label="Submit question"
-                >
-                  <IconSend size={14} />
+          {/* Sleek bottom composer bar */}
+          <div className="border-t border-hairline p-2.5">
+            {isOffline ? (
+              <div className="flex items-center justify-center gap-1.5 py-1 text-xs text-foreground-muted">
+                <IconWifiOff size={13} className="shrink-0 text-offline" />
+                <span>Ask AI paused offline</span>
+              </div>
+            ) : !currentUser ? (
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="text-xs text-foreground-muted">
+                  Sign in to ask AI
+                </span>
+                <Button variant="primary" size="sm" onClick={onRequestSignIn}>
+                  Sign in
                 </Button>
               </div>
-              <p className="px-2 text-[10px] font-medium text-foreground-muted">
-                Strictly bounded stats · Refuses speculation
-              </p>
-            </form>
-          )}
+            ) : (
+              <form onSubmit={handleFormSubmit}>
+                <div className="flex items-center gap-1.5 rounded-full border border-foreground/[0.12] bg-foreground/[0.04] pl-3.5 pr-1 py-1 focus-within:border-lime">
+                  <input
+                    type="text"
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    placeholder="Ask about the match…"
+                    aria-label="Ask a question about the match"
+                    disabled={isLoading}
+                    className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-foreground-subtle outline-none disabled:opacity-50"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isLoading || !question.trim()}
+                    aria-label="Submit question"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime text-lime-foreground transition-opacity hover:bg-lime-hover disabled:opacity-35"
+                  >
+                    <IconSend size={13} />
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </>
       )}
     </div>
@@ -339,18 +376,8 @@ export function AskMatchPanel({
   if (embedded) return innerBody;
 
   return (
-    <Card tone="periwinkle">
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface text-boundary shadow-xs">
-            <IconSparkles size={14} />
-          </span>
-          <CardTitle>Ask the Match</CardTitle>
-        </div>
-        <span className="rounded-full bg-surface px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-boundary shadow-xs">
-          Grounded AI
-        </span>
-      </CardHeader>
+    <Card tone="periwinkle" className="overflow-hidden">
+      {headerStrip}
       {innerBody}
     </Card>
   );

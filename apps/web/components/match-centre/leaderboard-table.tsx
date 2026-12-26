@@ -33,63 +33,69 @@ export function LeaderboardTable({
     userEntry && !sliced.some((entry) => entry.userId === userEntry.userId);
 
   const innerBody = (
-    <div className={cn("space-y-3", embedded ? "p-3" : "px-4 pb-4")}>
+    <div>
       {viewState === "loading" && (
-        <div className="rounded-xl bg-surface p-3 shadow-xs">
+        <div className="p-4">
           <ListSkeleton rows={5} />
         </div>
       )}
       {viewState === "error" && (
-        <SectionError title="Leaderboard unavailable" onRetry={onRetry} />
+        <div className="p-4">
+          <SectionError title="Leaderboard unavailable" onRetry={onRetry} />
+        </div>
       )}
-      {viewState === "empty" && (
-        <SectionEmpty
-          title="No standings yet"
-          description="Predictions settle after each completed over and rankings update automatically."
-        />
+      {(viewState === "empty" ||
+        (viewState === "ready" && sliced.length === 0)) && (
+        <div className="p-4">
+          <SectionEmpty
+            title="No standings yet"
+            description="Be the first to predict an over. Points settle automatically after each over."
+            className="py-7"
+          />
+        </div>
       )}
 
-      {viewState === "ready" && (
+      {viewState === "ready" && sliced.length > 0 && (
         <>
-          <div className="kb-scroll overflow-x-auto rounded-xl bg-surface shadow-xs">
+          <div className="kb-scroll overflow-x-auto">
             <table className="w-full min-w-[280px] border-collapse text-left text-xs tabular-nums">
               <thead>
-                <tr className="border-b border-border text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
-                  <th scope="col" className="w-11 px-3 py-2.5 text-center">#</th>
-                  <th scope="col" className="px-2 py-2.5">Fan</th>
-                  <th scope="col" className="hidden px-2 py-2.5 text-right sm:table-cell">Exact</th>
-                  <th scope="col" className="px-2 py-2.5 text-right">Picks</th>
-                  <th scope="col" className="px-3 py-2.5 text-right">Pts</th>
+                <tr className="border-b border-foreground/[0.08] bg-foreground/[0.025] text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                  <th scope="col" className="w-10 px-3 py-2 text-center">#</th>
+                  <th scope="col" className="px-2 py-2">Fan</th>
+                  <th scope="col" className="hidden px-2 py-2 text-right sm:table-cell">Exact</th>
+                  <th scope="col" className="px-2 py-2 text-right">Picks</th>
+                  <th scope="col" className="px-3.5 py-2 text-right">Pts</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/70">
+              <tbody className="divide-y divide-foreground/[0.07]">
                 {sliced.map((entry) => {
                   const isSelf = currentUser?.id === entry.userId;
                   return (
                     <tr
                       key={entry.userId}
                       className={cn(
-                        "transition-colors hover:bg-surface-sunken",
-                        isSelf && "bg-pastel-sky/50"
+                        "transition-colors hover:bg-surface-sunken/80",
+                        isSelf && "bg-lime-soft/35"
                       )}
                     >
-                      <td className="px-3 py-3 text-center">
+                      <td className="px-3 py-2.5 text-center">
                         <span
                           className={cn(
-                            "inline-flex h-6 w-6 items-center justify-center rounded-full font-mono text-[11px] font-black",
+                            "inline-flex h-5 w-5 items-center justify-center rounded-full font-mono text-[11px] font-bold",
                             entry.rank === 1
-                              ? "bg-pastel-butter text-six"
+                              ? "bg-six-soft text-six"
                               : entry.rank === 2
                                 ? "bg-surface-elevated text-foreground"
                                 : entry.rank === 3
-                                  ? "bg-pastel-peach text-secondary"
+                                  ? "bg-secondary-soft text-secondary"
                                   : "text-foreground-subtle"
                           )}
                         >
                           {entry.rank}
                         </span>
                       </td>
-                      <td className="px-2 py-3">
+                      <td className="px-2 py-2.5">
                         <div className="flex items-center gap-2">
                           <Avatar
                             name={entry.name}
@@ -105,19 +111,19 @@ export function LeaderboardTable({
                             {entry.name}
                           </span>
                           {isSelf && (
-                            <span className="rounded-full bg-pastel-sky px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-lime">
+                            <span className="font-mono text-[9px] font-bold uppercase text-lime">
                               You
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="hidden px-2 py-3 text-right font-mono text-foreground-muted sm:table-cell">
+                      <td className="hidden px-2 py-2.5 text-right font-mono text-foreground-muted sm:table-cell">
                         {entry.exactHits}
                       </td>
-                      <td className="px-2 py-3 text-right font-mono text-foreground-subtle">
+                      <td className="px-2 py-2.5 text-right font-mono text-foreground-subtle">
                         {entry.predictionsCount}
                       </td>
-                      <td className="px-3 py-3 text-right font-mono text-sm font-black text-foreground">
+                      <td className="px-3.5 py-2.5 text-right font-mono text-[13px] font-bold text-foreground">
                         {entry.points}
                       </td>
                     </tr>
@@ -128,24 +134,24 @@ export function LeaderboardTable({
           </div>
 
           {userOutsideSlice && userEntry && (
-            <div className="flex items-center justify-between gap-2 rounded-full bg-surface px-4 py-2 text-xs shadow-xs tabular-nums">
+            <div className="flex items-center justify-between gap-2 border-t border-border bg-lime-soft/35 px-4 py-2 text-xs tabular-nums">
               <div className="flex items-center gap-2">
-                <span className="font-mono font-black text-lime">
+                <span className="font-mono font-bold text-lime">
                   #{userEntry.rank}
                 </span>
                 <span className="font-semibold text-foreground">
                   {userEntry.name} (You)
                 </span>
               </div>
-              <span className="font-mono font-black text-lime">
+              <span className="font-mono font-bold text-lime">
                 {userEntry.points} pts
               </span>
             </div>
           )}
 
-          <div className="rounded-full bg-surface px-4 py-1.5 text-center text-[10px] font-medium text-foreground-subtle shadow-xs">
+          <p className="border-t border-foreground/[0.08] bg-foreground/[0.02] px-4 py-2 text-center text-[10px] text-foreground-subtle">
             Public display names only · Tie-break: points, exact hits
-          </div>
+          </p>
         </>
       )}
     </div>
@@ -154,15 +160,14 @@ export function LeaderboardTable({
   if (embedded) return innerBody;
 
   return (
-    <Card tone="butter">
+    <Card tone="butter" className="overflow-hidden">
       <CardHeader>
         <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface text-six shadow-xs">
-            <IconTrophy size={14} />
-          </span>
+          <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-six" />
+          <IconTrophy size={15} className="text-six" />
           <CardTitle>Match Leaderboard</CardTitle>
         </div>
-        <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-[11px] font-bold text-foreground-muted shadow-xs tabular-nums">
+        <span className="font-mono text-[11px] font-medium text-foreground-subtle tabular-nums">
           {entries.length} fans
         </span>
       </CardHeader>

@@ -1,58 +1,45 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
 import type { PublicUser } from "@krikbuzz/shared";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import {
-  IconBarChart,
-  IconList,
+  IconChevronDown,
   IconMessage,
   IconRadio,
-  IconSliders,
   IconSparkles,
+  IconTrophy,
   IconUser,
-  IconX,
 } from "@/components/ui/icons";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ConnectionBadge } from "@/components/match-centre/connection-status";
+import { PlayerStats } from "@/components/match-centre/player-stats";
 import type {
   ConnectionState,
   DesktopNavTab,
   InningsSummary,
   MatchMeta,
   MobileNavTab,
-  PredictionStatus,
   ViewState,
 } from "@/components/match-centre/types";
 import { cn, formatRunRate } from "@/lib/utils";
 
-const CONNECTION_OPTIONS: ConnectionState[] = ["live", "reconnecting", "offline", "stale"];
-const VIEW_OPTIONS: ViewState[] = ["ready", "loading", "empty", "error"];
-const PREDICTION_OVERRIDES: Array<{ value: PredictionStatus | "auto"; label: string }> = [
-  { value: "auto", label: "Auto" },
-  { value: "open", label: "Open" },
-  { value: "locked", label: "Locked" },
-  { value: "settled", label: "Settled" },
-];
-
 const DESKTOP_NAV_ITEMS: Array<{ id: DesktopNavTab; label: string }> = [
-  { id: "matches", label: "Feed" },
   { id: "match", label: "Live Match" },
+  { id: "matches", label: "Feed" },
   { id: "leaderboard", label: "Leaderboard" },
 ];
 
 /* ─── Brand Logo ─────────────────────────────────────────────────── */
 export function BrandLogo() {
   return (
-    <span className="inline-flex items-center gap-2.5 select-none">
+    <span className="inline-flex items-center gap-2 select-none">
       <span
         aria-hidden="true"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lime text-sm font-black text-lime-foreground shadow-sm"
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-lime text-xs font-black text-lime-foreground"
       >
         K
       </span>
-      <span className="text-[15px] font-bold tracking-tight text-foreground">
+      <span className="font-display text-xl font-bold tracking-wide text-foreground">
         Krik<span className="text-lime">buzz</span>
       </span>
     </span>
@@ -64,14 +51,7 @@ export function TopNav({
   desktopTab,
   onDesktopTabChange,
   connectionState,
-  onConnectionStateChange,
-  viewState,
-  onViewStateChange,
-  predictionOverride,
-  onPredictionOverrideChange,
-  canAdvanceBall,
-  onAdvanceBall,
-  onResetMock,
+  matchStatus,
   currentUser,
   onOpenAuth,
   onSignOut,
@@ -79,28 +59,13 @@ export function TopNav({
   desktopTab: DesktopNavTab;
   onDesktopTabChange: (tab: DesktopNavTab) => void;
   connectionState: ConnectionState;
-  onConnectionStateChange: (next: ConnectionState) => void;
-  viewState: ViewState;
-  onViewStateChange: (next: ViewState) => void;
-  predictionOverride: PredictionStatus | null;
-  onPredictionOverrideChange: (next: PredictionStatus | null) => void;
-  canAdvanceBall: boolean;
-  onAdvanceBall: () => void;
-  onResetMock: () => void;
+  matchStatus?: MatchMeta["status"];
   currentUser: PublicUser | null;
   onOpenAuth: () => void;
   onSignOut: () => void;
 }) {
-  const [previewOpen, setPreviewOpen] = useState(false);
-
-  useEffect(() => {
-    if (!previewOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPreviewOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [previewOpen]);
+  const showConnectionBadge =
+    connectionState !== "live" || matchStatus === "live";
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur-md">
@@ -125,9 +90,9 @@ export function TopNav({
                   onClick={() => onDesktopTabChange(item.id)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "relative flex h-14 items-center px-4 text-sm font-semibold transition-colors",
+                    "relative flex h-14 items-center px-3.5 text-[13px] font-semibold transition-colors",
                     active
-                      ? "text-lime"
+                      ? "text-foreground"
                       : "text-foreground-muted hover:text-foreground"
                   )}
                 >
@@ -135,57 +100,32 @@ export function TopNav({
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-lime"
+                      className="absolute inset-x-3.5 bottom-0 h-[2px] bg-lime"
                     />
                   )}
                 </button>
               );
             })}
-            {currentUser?.role === "admin" && (
-              <Link
-                href="/admin"
-                className="relative flex h-14 items-center px-4 text-sm font-semibold text-foreground-muted transition-colors hover:text-lime"
-              >
-                Admin
-              </Link>
-            )}
           </nav>
         </div>
 
-        {/* Right — status · states · auth */}
-        <div className="relative flex items-center gap-2">
-          {/* Show badge on mobile when degraded; always show on sm+ */}
-          <div className={cn(connectionState === "live" ? "hidden sm:block" : "block")}>
+        {/* Right — status · theme · auth */}
+        <div className="flex items-center gap-2">
+          {showConnectionBadge && (
             <ConnectionBadge state={connectionState} compact />
-          </div>
+          )}
 
-          {/* Dev state controls toggle */}
-          <button
-            type="button"
-            onClick={() => setPreviewOpen((p) => !p)}
-            aria-expanded={previewOpen}
-            aria-controls="preview-drawer"
-            aria-label="Dev state controls"
-            className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-full border transition-colors",
-              previewOpen
-                ? "border-lime bg-lime text-lime-foreground"
-                : "border-border-strong bg-surface-elevated text-foreground-muted hover:text-foreground"
-            )}
-          >
-            <IconSliders size={14} />
-          </button>
+          <ThemeToggle />
 
-          {/* Auth */}
           {currentUser ? (
             <button
               type="button"
               onClick={onSignOut}
               title="Sign out"
-              className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface-elevated pl-0.5 pr-2.5 text-xs font-semibold text-foreground transition-colors hover:border-lime-border hover:bg-lime-soft hover:text-lime"
+              className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface pl-0.5 pr-2.5 text-xs font-semibold text-foreground transition-colors hover:border-border-strong hover:bg-surface-elevated"
             >
               <Avatar name={currentUser.name} highlight className="h-7 w-7 text-[9px]" />
-              <span className="hidden max-w-[72px] truncate sm:block">
+              <span className="hidden max-w-[76px] truncate sm:block">
                 {currentUser.name}
               </span>
             </button>
@@ -194,84 +134,11 @@ export function TopNav({
               type="button"
               onClick={onOpenAuth}
               aria-label="Sign in"
-              className="flex h-8 items-center gap-1.5 rounded-full bg-lime px-2 text-xs font-semibold text-lime-foreground transition-colors hover:bg-lime-hover sm:px-3.5"
+              className="flex h-8 items-center gap-1.5 rounded-full bg-lime px-3 text-xs font-semibold text-lime-foreground transition-colors hover:bg-lime-hover"
             >
-              <IconUser size={14} />
+              <IconUser size={13} />
               <span className="hidden sm:inline">Sign in</span>
             </button>
-          )}
-
-          {/* Dev Preview Drawer */}
-          {previewOpen && (
-            <div
-              id="preview-drawer"
-              role="dialog"
-              aria-label="Dev preview controls"
-              className="fixed inset-x-3 top-16 z-50 rounded-2xl border border-border bg-surface p-4 shadow-2xl sm:absolute sm:inset-x-auto sm:top-11 sm:right-0 sm:w-72"
-            >
-              <div className="mb-3 flex items-start justify-between border-b border-border pb-3">
-                <div>
-                  <p className="text-xs font-bold text-foreground">Dev Preview</p>
-                  <p className="mt-0.5 text-[10px] text-foreground-subtle">
-                    Mock only · no backend
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPreviewOpen(false)}
-                  aria-label="Close preview controls"
-                  className="flex h-6 w-6 items-center justify-center rounded-full text-foreground-subtle hover:bg-surface-elevated"
-                >
-                  <IconX size={13} />
-                </button>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <PickerRow
-                  label="Connection"
-                  options={CONNECTION_OPTIONS}
-                  active={connectionState}
-                  onPick={(v) => onConnectionStateChange(v as ConnectionState)}
-                />
-                <PickerRow
-                  label="View State"
-                  options={VIEW_OPTIONS}
-                  active={viewState}
-                  onPick={(v) => onViewStateChange(v as ViewState)}
-                />
-                <PickerRow
-                  label="Prediction"
-                  options={PREDICTION_OVERRIDES.map((o) => o.value)}
-                  active={predictionOverride ?? "auto"}
-                  onPick={(v) =>
-                    onPredictionOverrideChange(
-                      v === "auto" ? null : (v as PredictionStatus)
-                    )
-                  }
-                />
-
-                <div className="flex gap-2 border-t border-border pt-3">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    className="flex-1 rounded-xl"
-                    disabled={!canAdvanceBall}
-                    onClick={onAdvanceBall}
-                  >
-                    <IconRadio size={12} />
-                    {canAdvanceBall ? "Next ball" : "Done"}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="rounded-xl"
-                    onClick={onResetMock}
-                  >
-                    Reset
-                  </Button>
-                </div>
-              </div>
-            </div>
           )}
         </div>
       </div>
@@ -279,107 +146,239 @@ export function TopNav({
   );
 }
 
-function PickerRow({
-  label,
-  options,
-  active,
-  onPick,
-}: {
-  label: string;
-  options: (string | null)[];
-  active: string | null;
-  onPick: (v: string) => void;
-}) {
-  return (
-    <div>
-      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-foreground-subtle">
-        {label}
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((opt) => {
-          const val = opt ?? "auto";
-          const isActive = (active ?? "auto") === val;
-          return (
-            <button
-              key={val}
-              type="button"
-              aria-pressed={isActive}
-              onClick={() => onPick(val)}
-              className={cn(
-                "rounded-full border px-3 py-1 capitalize transition-colors",
-                isActive
-                  ? "border-lime-border bg-lime-soft font-semibold text-lime"
-                  : "border-border text-foreground-muted hover:text-foreground"
-              )}
-            >
-              {val}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/* ─── Mobile Score Strip ─────────────────────────────────────────── */
+/* ─── Mobile Pinned "YouTube Live" Player Card (tap to expand Scorecard) ─── */
 export function MobileScoreStrip({
   match,
   innings,
+  inningsList,
+  selectedInnings,
+  onSelectInnings,
+  expanded,
+  onToggleExpanded,
+  viewState = "ready",
+  onRetry,
 }: {
   match: MatchMeta;
   innings: InningsSummary;
+  inningsList: InningsSummary[];
+  selectedInnings: number;
+  onSelectInnings: (innings: number) => void;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+  viewState?: ViewState;
+  onRetry?: () => void;
 }) {
   const [c, r] = innings.score.overs.split(".");
   const balls = (parseInt(c ?? "0", 10) || 0) * 6 + (parseInt(r ?? "0", 10) || 0);
   const ballsLeft = Math.max(0, match.maxOvers * 6 - balls);
   const runsNeed = Math.max(0, match.target - innings.score.runs);
   const rrr = ballsLeft > 0 ? runsNeed / (ballsLeft / 6) : 0;
-  const isChase = innings.innings === 2;
+  const isLiveChase =
+    match.status === "live" && innings.innings === 2 && match.target > 0;
+  const chasePercent =
+    match.target > 0
+      ? Math.min(100, Math.round((innings.score.runs / match.target) * 100))
+      : 0;
+
+  const striker = innings.batters.find((b) => b.isStriker);
+  const nonStriker = innings.batters.find((b) => b.isNonStriker);
+  const bowler = innings.bowlers.find((b) => b.isCurrent);
+
+  const selectedInnSummary =
+    inningsList.find((i) => i.innings === selectedInnings) ?? innings;
 
   return (
-    <div className="sticky top-14 z-30 border-b border-border bg-surface/95 backdrop-blur-sm lg:hidden">
-      <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-2.5 tabular-nums">
-        <div className="flex items-baseline gap-2">
-          <span className="text-xs font-bold text-lime">{innings.battingTeam.code}</span>
-          <span className="font-mono text-[22px] font-black leading-none text-foreground">
-            {innings.score.runs}
-            <span className="text-lg font-normal text-foreground-subtle">/</span>
-            {innings.score.wickets}
-          </span>
-          <span className="font-mono text-xs text-foreground-subtle">
-            ({innings.score.overs})
-          </span>
+    <div className="sticky top-14 z-30 border-b border-pastel-sky-border bg-pastel-sky lg:hidden">
+      {/* Compact pinned player bar — tap anywhere to expand/collapse Scorecard */}
+      <button
+        type="button"
+        onClick={onToggleExpanded}
+        aria-expanded={expanded}
+        aria-controls="mobile-scorecard-drawer"
+        aria-label={expanded ? "Collapse scorecard" : "Expand scorecard"}
+        className="flex w-full flex-col gap-1.5 px-4 py-2.5 text-left tabular-nums"
+      >
+        {/* Row 1: Team · Score · Overs + Expand Chevron */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-lime">
+              {innings.battingTeam.code}
+            </span>
+            <span className="score-display text-[34px] font-bold leading-[0.95] text-foreground">
+              {innings.score.runs}
+              <span className="mx-0.5 text-[24px] font-semibold text-foreground-subtle">/</span>
+              {innings.score.wickets}
+            </span>
+            <span className="text-xs font-medium text-foreground-muted tabular-nums">
+              ({innings.score.overs})
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <span
+              className={cn(
+                "text-[11px] font-semibold uppercase tracking-wide tabular-nums",
+                match.status === "completed"
+                  ? "text-live"
+                  : match.status === "innings_break"
+                    ? "text-stale"
+                    : match.status === "scheduled"
+                      ? "text-foreground-subtle"
+                      : "text-lime"
+              )}
+            >
+              {match.status === "completed"
+                ? "Final"
+                : match.status === "innings_break"
+                  ? "Break"
+                  : match.status === "scheduled"
+                    ? "Pre-match"
+                    : `CRR ${formatRunRate(innings.score.runRate)}`}
+            </span>
+            <span
+              className={cn(
+                "flex h-6 w-6 items-center justify-center rounded-full border border-foreground/[0.12] bg-foreground/[0.04] text-foreground-muted transition-transform duration-200",
+                expanded && "rotate-180"
+              )}
+            >
+              <IconChevronDown size={14} />
+            </span>
+          </div>
         </div>
 
-        <div className="text-right font-mono text-xs font-semibold">
-          {isChase ? (
-            <span className="text-lime">
-              Need {runsNeed} off {ballsLeft}b
+        {/* Row 2: Equation / Result / Chase progress */}
+        <div className="flex items-center justify-between gap-3 text-[11px]">
+          {match.status === "completed" ? (
+            <span className="truncate font-semibold text-live">
+              {match.resultSummary ?? "Match completed"}
+            </span>
+          ) : match.status === "innings_break" ? (
+            <span className="truncate font-semibold text-stale">
+              {match.target > 0
+                ? `${match.teamB.code} need ${match.target} in ${match.maxOvers} ov`
+                : "Second innings begins shortly"}
+            </span>
+          ) : match.status === "scheduled" ? (
+            <span className="truncate text-foreground-muted">
+              {match.title.replace(/\s*—\s*/g, " · ")} · waiting for first ball
+            </span>
+          ) : isLiveChase ? (
+            <span className="truncate font-semibold text-foreground">
+              Need{" "}
+              <strong className="font-mono text-lime">{runsNeed}</strong> off{" "}
+              <strong className="font-mono">{ballsLeft}b</strong>
+              <span className="ml-2 font-mono font-medium text-foreground-muted">
+                RRR {formatRunRate(rrr)}
+              </span>
             </span>
           ) : (
-            <span className="text-foreground-muted">
-              CRR {formatRunRate(innings.score.runRate)}
+            <span className="truncate text-foreground-muted">
+              {match.title.replace(/\s*—\s*/g, " · ")}
+              {match.currentPartnership
+                ? ` · P'ship ${match.currentPartnership.runs}(${match.currentPartnership.balls})`
+                : ""}
             </span>
           )}
         </div>
-      </div>
 
-      {isChase && (
-        <div className="flex items-center justify-between px-4 pb-1.5 font-mono text-[10px] text-foreground-subtle tabular-nums">
-          <span>
-            Target {match.target} · CRR {formatRunRate(innings.score.runRate)}
-          </span>
-          <span>RRR {formatRunRate(rrr)}</span>
+        {isLiveChase && (
+          <div className="h-1 w-full overflow-hidden rounded-full bg-foreground/[0.08]">
+            <div
+              className="h-full rounded-full bg-lime transition-[width] duration-300"
+              style={{ width: `${chasePercent}%` }}
+            />
+          </div>
+        )}
+
+        {/* Row 3: Compact live crease line */}
+        {(striker || nonStriker || bowler) && match.status === "live" && (
+          <div className="flex items-center justify-between gap-2 border-t border-hairline pt-1.5 text-[11px] text-foreground-muted">
+            <span className="truncate">
+              {striker && (
+                <span className="font-semibold text-foreground">
+                  {striker.name.split(" ").pop()}* {striker.runs}({striker.balls})
+                </span>
+              )}
+              {striker && nonStriker && <span className="mx-1.5">·</span>}
+              {nonStriker && (
+                <span>
+                  {nonStriker.name.split(" ").pop()} {nonStriker.runs}({nonStriker.balls})
+                </span>
+              )}
+            </span>
+            {bowler && (
+              <span className="shrink-0 font-mono text-[10.5px] text-foreground-muted">
+                {bowler.name.split(" ").pop()} {bowler.wickets}-{bowler.runs}
+              </span>
+            )}
+          </div>
+        )}
+      </button>
+
+      {/* Expandable Scorecard drawer seamlessly inside the same pinned player */}
+      {expanded && (
+        <div
+          id="mobile-scorecard-drawer"
+          className="kb-scroll max-h-[62vh] overflow-y-auto border-t border-hairline bg-pastel-sky shadow-md"
+        >
+          {/* Compact match meta + innings switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2">
+            <p className="min-w-0 truncate text-[11px] text-foreground-muted">
+              {match.venue || match.series}
+              {match.toss ? ` · ${match.toss}` : ""}
+            </p>
+
+            {inningsList.length > 1 && (
+              <div
+                role="tablist"
+                aria-label="Select innings"
+                className="inline-flex rounded-lg border border-foreground/[0.08] bg-foreground/[0.04] p-0.5"
+              >
+                {inningsList.map((inn) => {
+                  const active = inn.innings === selectedInnings;
+                  return (
+                    <button
+                      key={inn.innings}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => onSelectInnings(inn.innings)}
+                      className={cn(
+                        "rounded-md px-2.5 py-1 font-mono text-[10px] font-semibold transition-colors tabular-nums",
+                        active
+                          ? "bg-surface text-foreground shadow-xs"
+                          : "text-foreground-muted"
+                      )}
+                    >
+                      {inn.battingTeam.code} {inn.score.runs}/{inn.score.wickets}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <PlayerStats
+            innings={selectedInnSummary}
+            viewState={viewState}
+            onRetry={onRetry}
+            defaultFull
+            embedded
+          />
         </div>
       )}
     </div>
   );
 }
 
-/* ─── Mobile Bottom Tab Bar — floating pill ──────────────────────── */
-const MOBILE_TABS: Array<{ value: MobileNavTab; label: string; icon: React.ReactNode }> = [
-  { value: "feed", label: "Feed", icon: <IconList size={20} /> },
-  { value: "scorecard", label: "Scorecard", icon: <IconBarChart size={20} /> },
+/* ─── Mobile Bottom Tab Bar — 4 icon-only tabs in transform-free fixed wrapper ─── */
+const MOBILE_TABS: Array<{
+  value: MobileNavTab;
+  label: string;
+  icon: React.ReactNode;
+}> = [
+  { value: "feed", label: "Live", icon: <IconRadio size={20} /> },
+  { value: "predict", label: "Leaderboard", icon: <IconTrophy size={20} /> },
   { value: "fans", label: "Fans", icon: <IconMessage size={20} /> },
   { value: "ask", label: "Ask AI", icon: <IconSparkles size={20} /> },
 ];
@@ -392,42 +391,37 @@ export function MobileTabBar({
   onChange: (next: MobileNavTab) => void;
 }) {
   return (
-    <nav
-      aria-label="Mobile navigation"
-      className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-40 w-[calc(100%-32px)] max-w-sm -translate-x-1/2 rounded-full border border-border/70 bg-surface/95 shadow-lg backdrop-blur-md lg:hidden"
-    >
-      <ul className="grid grid-cols-4 items-center px-3 py-1.5">
-        {MOBILE_TABS.map((tab) => {
-          const active = tab.value === value;
-          return (
-            <li key={tab.value}>
-              <button
-                type="button"
-                onClick={() => onChange(tab.value)}
-                aria-current={active ? "page" : undefined}
-                className="flex min-h-[46px] w-full flex-col items-center justify-center gap-0.5 py-1"
-              >
-                <span
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-background via-background/85 to-transparent px-4 pt-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+      <nav
+        aria-label="Mobile navigation"
+        className="pointer-events-auto w-full max-w-[290px] rounded-full border border-border-strong bg-surface-elevated shadow-[0_10px_30px_rgba(0,0,0,0.28)] ring-1 ring-foreground/[0.06]"
+      >
+        <ul className="grid grid-cols-4 items-center px-1.5 py-1.5">
+          {MOBILE_TABS.map((tab) => {
+            const active = tab.value === value;
+            return (
+              <li key={tab.value}>
+                <button
+                  type="button"
+                  onClick={() => onChange(tab.value)}
+                  aria-label={tab.label}
+                  aria-current={active ? "page" : undefined}
+                  title={tab.label}
                   className={cn(
-                    "flex items-center justify-center rounded-full px-4 py-1 transition-colors duration-100",
-                    active ? "bg-pastel-sky text-lime" : "text-foreground-subtle"
+                    "mx-auto flex h-11 w-14 items-center justify-center rounded-full transition-colors duration-150",
+                    active
+                      ? "bg-lime-soft text-lime ring-1 ring-lime-border"
+                      : "text-foreground-muted hover:text-foreground"
                   )}
                 >
                   {tab.icon}
-                </span>
-                <span
-                  className={cn(
-                    "text-[10px] font-semibold leading-none",
-                    active ? "text-lime" : "text-foreground-subtle"
-                  )}
-                >
-                  {tab.label}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+                  <span className="sr-only">{tab.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </div>
   );
 }

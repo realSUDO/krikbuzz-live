@@ -4,27 +4,25 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 
-describe('Stage 2 — Cricbuzz Pastel visual system', () => {
+describe('Stage 2 / Stage 6.5 — Dual-theme visual system', () => {
   const css = readFileSync(resolve(ROOT, 'apps/web/app/globals.css'), 'utf8');
   const layout = readFileSync(resolve(ROOT, 'apps/web/app/layout.tsx'), 'utf8');
 
-  it('defines light daylight surfaces, cerulean navy accent, pastel spectrum, and status tokens', () => {
+  it('defines light soft-pastel editorial and responsive dark OLED/charcoal tokens', () => {
     const requiredTokens = [
       'color-scheme: light',
-      '--background:        #F8F9FF',
+      'color-scheme: dark',
+      '--background:        #FAFBFD',
       '--surface:           #FFFFFF',
-      '--surface-elevated:  #EEF1FB',
-      '--surface-sunken:    #F3F5FD',
-      '--foreground:        #0D1B2A',
-      '--accent:            #00437E',
-      '--pastel-sky:        #DCEEFF',
-      '--pastel-periwinkle: #E4E6FF',
-      '--pastel-mint:       #D6F5E3',
-      '--pastel-peach:      #FFE6D6',
-      '--pastel-butter:     #FFF2CC',
-      '--pastel-rose:       #FFE0E9',
-      '--live:              #1A7A45',
-      '--wicket:            #B91C1C',
+      '--surface-elevated:  #F1F4F9',
+      '--foreground:        #111827',
+      '--accent:            #0F4C81',
+      'html[data-theme="dark"]',
+      '--background:        #0F1419',
+      '--surface:           #182028',
+      '--accent:            #60A5FA',
+      '--live:',
+      '--wicket:',
       '--status-reconnecting:',
       '--status-offline:',
       '--status-stale:',
@@ -44,11 +42,12 @@ describe('Stage 2 — Cricbuzz Pastel visual system', () => {
     expect(css).toMatch(/overflow-x:\s*clip/);
   });
 
-  it('configures light theme metadata, viewport themeColor, and skip link in layout.tsx', () => {
+  it('configures dual-theme viewport colors, no-flash init script, and skip link in layout.tsx', () => {
     expect(layout).toMatch(/Krikbuzz Live/);
-    expect(layout).toMatch(/themeColor:\s*"#00437E"/);
-    expect(layout).toMatch(/colorScheme:\s*"light"/);
-    expect(layout).not.toMatch(/className=.*\bdark\b/);
+    expect(layout).toMatch(/prefers-color-scheme:\s*light/);
+    expect(layout).toMatch(/prefers-color-scheme:\s*dark/);
+    expect(layout).toMatch(/krikbuzz-theme-init/);
+    expect(layout).toMatch(/suppressHydrationWarning/);
     expect(layout).toMatch(/href="#main-content"/);
     expect(layout).toMatch(/Skip to match centre/);
   });

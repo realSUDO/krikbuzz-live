@@ -1,6 +1,8 @@
 import 'dotenv/config';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { PlayerRole, SimulationMode } from '@krikbuzz/shared';
 import { ensureSeededAdminUser } from '../auth/service.js';
+import { buildMatchRowsForFixture, MATCH_FIXTURE_POOL } from './fixtures.js';
 import { closeDatabasePool, db } from './index.js';
 import {
   innings,
@@ -34,6 +36,9 @@ export const DEMO_MATCH = {
   lastSeq: 0,
   target: null as number | null,
   resultSummary: null as string | null,
+  series: 'Simulated T20 · Demo Match',
+  venue: 'Wankhede Stadium, Mumbai',
+  tossSummary: 'India won the toss and opted to bat first',
 };
 
 export const DEMO_INNINGS = [
@@ -137,6 +142,37 @@ export async function seedDemoMatch(): Promise<void> {
       .values(DEMO_MATCH)
       .onConflictDoNothing({ target: matches.id });
 
+    // Backfill real metadata on already-seeded rows after migration 0005
+    await tx
+      .update(matches)
+      .set({
+        series: DEMO_MATCH.series,
+        venue: DEMO_MATCH.venue,
+        tossSummary: DEMO_MATCH.tossSummary,
+      })
+      .where(and(eq(matches.id, DEMO_MATCH_ID), isNull(matches.series)));
+
+    // Seed two real upcoming queued matches (queue-1, queue-2) idempotently
+    const queuedSpecs = [
+      { id: 'queue-1', fixture: MATCH_FIXTURE_POOL[1]! },
+      { id: 'queue-2', fixture: MATCH_FIXTURE_POOL[2]! },
+    ];
+    for (const q of queuedSpecs) {
+      const rows = buildMatchRowsForFixture(q.id, q.fixture);
+      await tx
+        .insert(matches)
+        .values(rows.match)
+        .onConflictDoNothing({ target: matches.id });
+      await tx
+        .insert(innings)
+        .values(rows.innings)
+        .onConflictDoNothing({ target: innings.id });
+      await tx
+        .insert(players)
+        .values(rows.players)
+        .onConflictDoNothing({ target: players.id });
+    }
+
     await tx
       .insert(innings)
       .values(DEMO_INNINGS)
@@ -153,7 +189,7 @@ export async function seedDemoMatch(): Promise<void> {
         matchId: DEMO_MATCH_ID,
         mode: initialMode,
         isRunning: false,
-        intervalMs: 2500,
+        intervalMs: 2999,
       })
       .onConflictDoNothing({ target: simulationControls.matchId });
   });
