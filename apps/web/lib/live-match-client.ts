@@ -23,22 +23,64 @@ import type {
   RecentOverSummary,
 } from "@/components/match-centre/types";
 
+export type UrlResolutionEnv = {
+  apiUrl?: string;
+  wsUrl?: string;
+  location?: { protocol: string; host: string; origin: string };
+};
+
+export function resolveApiBaseUrl(env: UrlResolutionEnv = {}): string {
+  const configured = env.apiUrl?.trim();
+  if (configured) {
+    if (configured === "/" || configured === "same-origin") {
+      return "";
+    }
+    return configured.replace(/\/+$/, "");
+  }
+  // In production behind Caddy (or any non-localhost origin), default to same-origin relative /api.
+  if (env.location && env.location.origin) {
+    const isLocalDevPort =
+      env.location.host === "localhost:3000" ||
+      env.location.host === "127.0.0.1:3000";
+    if (!isLocalDevPort) {
+      return "";
+    }
+  }
+  return "http://localhost:3001";
+}
+
+export function resolveWsBaseUrl(env: UrlResolutionEnv = {}): string {
+  const configured = env.wsUrl?.trim();
+  if (configured) {
+    if (configured === "same-origin" && env.location) {
+      const wsProto = env.location.protocol === "https:" ? "wss://" : "ws://";
+      return `${wsProto}${env.location.host}/ws`;
+    }
+    return configured.replace(/\/+$/, "");
+  }
+  const api = resolveApiBaseUrl(env);
+  if (!api && env.location) {
+    const wsProto = env.location.protocol === "https:" ? "wss://" : "ws://";
+    return `${wsProto}${env.location.host}/ws`;
+  }
+  const effectiveApi = api || "http://localhost:3001";
+  const wsProto = effectiveApi.startsWith("https://") ? "wss://" : "ws://";
+  return `${effectiveApi.replace(/^https?:\/\//, wsProto)}/ws`;
+}
+
 export function getApiBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_API_URL;
-  return (configured && configured.trim() ? configured : "http://localhost:3001").replace(
-    /\/+$/,
-    ""
-  );
+  return resolveApiBaseUrl({
+    apiUrl: process.env.NEXT_PUBLIC_API_URL,
+    location: typeof window !== "undefined" ? window.location : undefined,
+  });
 }
 
 export function getWsBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_WS_URL;
-  if (configured && configured.trim()) {
-    return configured.replace(/\/+$/, "");
-  }
-  const api = getApiBaseUrl();
-  const wsProto = api.startsWith("https://") ? "wss://" : "ws://";
-  return `${api.replace(/^https?:\/\//, wsProto)}/ws`;
+  return resolveWsBaseUrl({
+    apiUrl: process.env.NEXT_PUBLIC_API_URL,
+    wsUrl: process.env.NEXT_PUBLIC_WS_URL,
+    location: typeof window !== "undefined" ? window.location : undefined,
+  });
 }
 
 export function buildMatchWsUrl(matchId: string, since: number): string {

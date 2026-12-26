@@ -2,6 +2,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { bearer } from 'better-auth/plugins';
 import type { db as drizzleDb } from '../db/index.js';
+import { parseAllowedOrigins } from '../http/cors.js';
 import {
   accounts,
   sessions,
@@ -20,9 +21,24 @@ export function createBetterAuthInstance(db: DbClient) {
     throw new Error('BETTER_AUTH_SECRET must be set in production.');
   }
 
+  const baseURL =
+    process.env.BETTER_AUTH_URL ??
+    process.env.APP_URL ??
+    `http://localhost:${process.env.PORT ?? 3001}`;
+
+  const trustedOrigins = [
+    ...new Set([
+      baseURL.replace(/\/+$/, ''),
+      ...parseAllowedOrigins(process.env.APP_URL),
+      ...parseAllowedOrigins(process.env.BETTER_AUTH_TRUSTED_ORIGINS),
+      ...parseAllowedOrigins(process.env.CORS_ORIGIN).filter((o) => o !== '*'),
+    ]),
+  ];
+
   return betterAuth({
     secret,
-    baseURL: process.env.BETTER_AUTH_URL ?? `http://localhost:${process.env.PORT ?? 3001}`,
+    baseURL,
+    trustedOrigins,
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema: {

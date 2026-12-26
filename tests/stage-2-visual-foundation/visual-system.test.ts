@@ -46,7 +46,7 @@ describe('Stage 2 — Cricbuzz Pastel visual system', () => {
 
   it('configures light theme metadata, viewport themeColor, and skip link in layout.tsx', () => {
     expect(layout).toMatch(/Krikbuzz Live/);
-    expect(layout).toMatch(/themeColor:\s*"#F8F9FF"/);
+    expect(layout).toMatch(/themeColor:\s*"#00437E"/);
     expect(layout).toMatch(/colorScheme:\s*"light"/);
     expect(layout).not.toMatch(/className=.*\bdark\b/);
     expect(layout).toMatch(/href="#main-content"/);

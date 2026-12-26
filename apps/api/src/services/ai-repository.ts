@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type {
   AdminMatchStatusResponse,
   AiJobKind,
@@ -9,6 +9,7 @@ import type {
   WicketType,
 } from '@krikbuzz/shared';
 import type { BoundedMatchContext } from '../ai/agents/ask-match-agent.js';
+import type { QueuedCommentaryDelivery } from '../ai/commentary-worker.js';
 import type { db as drizzleDb } from '../db/index.js';
 import {
   aiCommentary,
@@ -61,6 +62,7 @@ export type FailAiJobInput = {
 
 export interface AiRepository {
   getCommentaryForDeliveries(deliveryIds: string[]): Promise<Map<string, string>>;
+  getPendingCommentaryDeliveries?(limit?: number): Promise<QueuedCommentaryDelivery[]>;
   saveCommentaryBatch(
     matchId: string,
     model: string,
@@ -141,6 +143,70 @@ export class PostgresAiRepository implements AiRepository {
       map.set(row.deliveryId, row.line);
     }
     return map;
+  }
+
+  async getPendingCommentaryDeliveries(
+    limit = 30,
+  ): Promise<QueuedCommentaryDelivery[]> {
+    const boundedLimit = Math.max(1, Math.min(100, Math.trunc(limit)));
+    const rows = await this.db
+      .select({
+        delivery: deliveries,
+        battingTeamCode: innings.battingTeamCode,
+      })
+      .from(deliveries)
+      .innerJoin(innings, eq(deliveries.inningsId, innings.id))
+      .leftJoin(aiCommentary, eq(aiCommentary.deliveryId, deliveries.id))
+      .where(isNull(aiCommentary.id))
+      .orderBy(asc(deliveries.seq))
+      .limit(boundedLimit);
+
+    if (rows.length === 0) return [];
+
+    const playerIds = new Set<string>();
+    for (const { delivery } of rows) {
+      playerIds.add(delivery.strikerId);
+      playerIds.add(delivery.nonStrikerId);
+      playerIds.add(delivery.bowlerId);
+      if (delivery.dismissedPlayerId) {
+        playerIds.add(delivery.dismissedPlayerId);
+      }
+    }
+
+    const playerRows = await this.db
+      .select({ id: players.id, name: players.name })
+      .from(players)
+      .where(inArray(players.id, [...playerIds]));
+    const namesById = new Map(playerRows.map((p) => [p.id, p.name]));
+
+    return rows.map(({ delivery, battingTeamCode }) => ({
+      deliveryId: delivery.id,
+      matchId: delivery.matchId,
+      seq: delivery.seq,
+      innings: (delivery.inningsNumber === 2 ? 2 : 1) as 1 | 2,
+      battingTeam: battingTeamCode,
+      over: delivery.overNumber,
+      ballInOver: delivery.ballInOver,
+      isLegal: delivery.isLegal,
+      strikerName: namesById.get(delivery.strikerId) ?? 'Batter',
+      nonStrikerName: namesById.get(delivery.nonStrikerId) ?? 'Non-striker',
+      bowlerName: namesById.get(delivery.bowlerId) ?? 'Bowler',
+      batterRuns: delivery.batterRuns,
+      extraType: delivery.extraType as ExtraType,
+      extraRuns: delivery.extraRuns,
+      totalRuns: delivery.totalRuns,
+      isWicket: delivery.isWicket,
+      wicketType: (delivery.wicketType ?? null) as WicketType | null,
+      dismissedPlayerName: delivery.dismissedPlayerId
+        ? (namesById.get(delivery.dismissedPlayerId) ?? null)
+        : null,
+      displayLabel: delivery.displayLabel,
+      score: {
+        runs: delivery.snapshotRuns,
+        wickets: delivery.snapshotWickets,
+        overs: formatOvers(delivery.snapshotLegalBalls),
+      },
+    }));
   }
 
   async saveCommentaryBatch(

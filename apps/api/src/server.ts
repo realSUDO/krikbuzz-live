@@ -6,6 +6,7 @@ import type { CommentaryWorker } from './ai/commentary-worker.js';
 import { createAuthMiddleware } from './auth/middleware.js';
 import type { AuthService } from './auth/service.js';
 import type { DatabaseStatus } from './db/index.js';
+import { resolveCorsOrigin } from './http/cors.js';
 import type { EventBus } from './realtime/pubsub.js';
 import { RealtimeHub } from './realtime/ws-server.js';
 import { createAuthRouter } from './routes/auth.js';
@@ -52,7 +53,7 @@ export function createAppServer(options: CreateAppOptions): AppContext {
     repo,
     eventBus,
     checkDatabase,
-    corsOrigin = process.env.CORS_ORIGIN ?? '*',
+    corsOrigin = process.env.CORS_ORIGIN,
     authService = null,
     interactionRepo = null,
     aiRepo = null,
@@ -67,9 +68,21 @@ export function createAppServer(options: CreateAppOptions): AppContext {
   const app = express();
   app.use(express.json());
 
-  // Minimal CORS middleware for local dev (Next.js :3000 -> API :3001)
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  // CORS middleware: supports comma-separated CORS_ORIGIN; same-origin only by default in prod
   app.use((req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', corsOrigin);
+    const { allowOrigin, varyOrigin } = resolveCorsOrigin(
+      req.headers.origin,
+      corsOrigin,
+      isProduction,
+    );
+    if (varyOrigin) {
+      res.setHeader('Vary', 'Origin');
+    }
+    if (allowOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', allowOrigin);
+    }
     res.setHeader(
       'Access-Control-Allow-Methods',
       'GET,POST,PUT,PATCH,DELETE,OPTIONS',
