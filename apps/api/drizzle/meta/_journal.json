@@ -29,6 +29,13 @@
       "when": 1798260793602,
       "tag": "0003_stage5_ai_commentary_and_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798277401902,
+      "tag": "0004_stage6_auto_idle_stop",
+      "breakpoints": true
     }
   ]
 }

@@ -44,6 +44,7 @@ export type SimulationControlRow = {
   mode: SimulationMode;
   isRunning: boolean;
   intervalMs: number;
+  autoIdleStopMs?: number;
   leaseOwner: string | null;
   leaseExpiresAt: Date | null;
   startedAt: Date | null;
@@ -100,7 +101,11 @@ export interface MatchRepository {
   ): Promise<SimulationControlRow | null>;
   updateSimulationSettings(
     matchId: string,
-    settings: { mode?: SimulationMode; intervalMs?: number },
+    settings: {
+      mode?: SimulationMode;
+      intervalMs?: number;
+      autoIdleStopMs?: number;
+    },
   ): Promise<SimulationControlRow | null>;
   recordViewerActivity(matchId: string, at?: Date): Promise<void>;
   commitNextDelivery(
@@ -179,6 +184,7 @@ function toSimulationStatus(
     mode: ctrl?.mode ?? 'MANUAL',
     isRunning: ctrl?.isRunning ?? false,
     intervalMs: ctrl?.intervalMs ?? 2500,
+    autoIdleStopMs: ctrl?.autoIdleStopMs ?? 1_200_000,
     leaseOwner: ctrl?.leaseOwner ?? null,
     leaseExpiresAt: ctrl?.leaseExpiresAt?.toISOString() ?? null,
     startedAt: ctrl?.startedAt?.toISOString() ?? null,
@@ -197,6 +203,7 @@ function toControlRow(
     mode: row.mode as SimulationMode,
     isRunning: row.isRunning,
     intervalMs: row.intervalMs,
+    autoIdleStopMs: row.autoIdleStopMs,
     leaseOwner: row.leaseOwner,
     leaseExpiresAt: row.leaseExpiresAt,
     startedAt: row.startedAt,
@@ -613,13 +620,20 @@ export class PostgresMatchRepository implements MatchRepository {
 
   async updateSimulationSettings(
     matchId: string,
-    settings: { mode?: SimulationMode; intervalMs?: number },
+    settings: {
+      mode?: SimulationMode;
+      intervalMs?: number;
+      autoIdleStopMs?: number;
+    },
   ): Promise<SimulationControlRow | null> {
     const payload: Partial<typeof simulationControls.$inferInsert> = {
       updatedAt: new Date(),
     };
     if (settings.mode) payload.mode = settings.mode;
     if (settings.intervalMs !== undefined) payload.intervalMs = settings.intervalMs;
+    if (settings.autoIdleStopMs !== undefined) {
+      payload.autoIdleStopMs = settings.autoIdleStopMs;
+    }
 
     const updated = await this.db
       .update(simulationControls)

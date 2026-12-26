@@ -91,7 +91,7 @@ export class SimulationManager {
 
     this.idleCheckTimer = setInterval(() => {
       void this.checkAutoIdleStops();
-    }, 30_000);
+    }, 15_000);
     this.idleCheckTimer.unref();
   }
 
@@ -174,7 +174,8 @@ export class SimulationManager {
         ctrl.lastViewerAt?.getTime() ??
         ctrl.startedAt?.getTime();
 
-      if (idleSince !== undefined && nowMs - idleSince >= this.autoIdleStopMs) {
+      const idleThresholdMs = ctrl.autoIdleStopMs ?? this.autoIdleStopMs;
+      if (idleSince !== undefined && nowMs - idleSince >= idleThresholdMs) {
         await this.stop(matchId);
         stopped.push(matchId);
       }
@@ -323,10 +324,12 @@ export class SimulationManager {
     matchId: string,
     mode: SimulationMode,
     intervalMs?: number,
+    autoIdleStopMs?: number,
   ): Promise<SimulationStatus> {
     const updated = await this.repo.updateSimulationSettings(matchId, {
       mode,
       intervalMs,
+      autoIdleStopMs,
     });
 
     if (!updated) {
@@ -505,6 +508,7 @@ export class SimulationManager {
       mode: ctrl.mode,
       isRunning: ctrl.isRunning,
       intervalMs: ctrl.intervalMs,
+      autoIdleStopMs: ctrl.autoIdleStopMs ?? this.autoIdleStopMs,
       leaseOwner: ctrl.leaseOwner,
       leaseExpiresAt: ctrl.leaseExpiresAt?.toISOString() ?? null,
       startedAt: ctrl.startedAt?.toISOString() ?? null,

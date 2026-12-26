@@ -159,14 +159,21 @@ export function createAppServer(options: CreateAppOptions): AppContext {
           : undefined,
       });
 
-    hub = new RealtimeHub(server, repo, eventBus, {
-      onViewerConnect: (matchId, count) => {
-        void simulator?.handleViewerConnect(matchId, count);
+    hub = new RealtimeHub(
+      server,
+      repo,
+      eventBus,
+      {
+        onViewerConnect: (matchId, count) => {
+          void simulator?.handleViewerConnect(matchId, count);
+        },
+        onViewerDisconnect: (matchId, count) => {
+          simulator?.handleViewerDisconnect(matchId, count);
+        },
       },
-      onViewerDisconnect: (matchId, count) => {
-        simulator?.handleViewerDisconnect(matchId, count);
-      },
-    });
+      25_000,
+      authService,
+    );
 
     app.use(
       '/api',

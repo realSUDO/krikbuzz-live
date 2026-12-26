@@ -352,11 +352,21 @@ export type AskResponse = {
   factsUsed?: string[];
 };
 
+export const AUTO_IDLE_STOP_OPTIONS_MS = [
+  60_000,    // 1 min
+  300_000,   // 5 min
+  600_000,   // 10 min
+  1_200_000, // 20 min
+] as const;
+
+export type AutoIdleStopOptionMs = (typeof AUTO_IDLE_STOP_OPTIONS_MS)[number];
+
 // Simulation Control (Admin)
 export type SimulateRequest = {
   action: 'start' | 'stop' | 'set_mode' | 'reset';
   mode?: SimulationMode;
   intervalMs?: number;
+  autoIdleStopMs?: number;
 };
 
 export type SimulationStatus = {
@@ -364,6 +374,7 @@ export type SimulationStatus = {
   mode: SimulationMode;
   isRunning: boolean;
   intervalMs: number;
+  autoIdleStopMs?: number;
   leaseOwner: string | null;
   leaseExpiresAt: string | null;
   startedAt: string | null;

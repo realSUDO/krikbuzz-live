@@ -1,0 +1,2 @@
+ALTER TABLE "simulation_controls" ADD COLUMN "auto_idle_stop_ms" integer DEFAULT 1200000 NOT NULL;--> statement-breakpoint
+ALTER TABLE "simulation_controls" ADD CONSTRAINT "chk_simulation_controls_auto_idle_stop" CHECK ("simulation_controls"."auto_idle_stop_ms" IN (60000, 300000, 600000, 1200000));

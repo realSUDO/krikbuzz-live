@@ -98,7 +98,7 @@ export function MatchCentre() {
   const [upcomingIdx, setUpcomingIdx] = useState(0);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
 
-  const liveMatch = useLiveMatch(MOCK_DATASET.match.id, true);
+  const liveMatch = useLiveMatch(MOCK_DATASET.match.id, true, authToken);
   const isApiLive = liveMatch.source === "api" && liveMatch.detail !== null;
   const connectionState: ConnectionState =
     connectionOverride ??

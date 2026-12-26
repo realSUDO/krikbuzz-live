@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   APPROX_INR_PER_USD,
+  AUTO_IDLE_STOP_OPTIONS_MS,
   type AdminMatchStatusResponse,
+  type MatchDetailResponse,
   type PublicUser,
   type SimulationMode,
 } from "@krikbuzz/shared";
@@ -16,6 +18,7 @@ import {
   controlSimulation,
   fetchAdminStatus,
   fetchCurrentUser,
+  fetchMatchDetail,
   loginUser,
   logoutUser,
 } from "@/lib/live-match-client";
@@ -24,14 +27,51 @@ const AUTH_TOKEN_KEY = "krikbuzz_auth_token";
 const DEFAULT_MATCH_ID = "demo";
 const INTERVAL_OPTIONS = [500, 1000, 2000, 2500, 3000];
 
+const IDLE_TIMEOUT_LABELS: Record<number, string> = {
+  60_000: "1 min",
+  300_000: "5 min",
+  600_000: "10 min",
+  1_200_000: "20 min",
+};
+
+const MODE_DESCRIPTIONS: Record<SimulationMode, string> = {
+  MANUAL: "Runs only when you click Start. Never auto-starts or auto-resets.",
+  AUTO: "Starts when a non-admin fan connects; pauses after the idle timeout below.",
+  ALWAYS: "Runs continuously 24/7 regardless of viewers (auto-resets 60s after match end).",
+};
+
 function formatUptime(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return "—";
   const hrs = Math.floor(seconds / 3600);
   const mins = Math.floor((seconds % 3600) / 60);
   const secs = seconds % 60;
-  if (hrs > 0) return `${hrs}h ${mins}m ${secs}s`;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
   if (mins > 0) return `${mins}m ${secs}s`;
   return `${secs}s`;
+}
+
+function formatIdleLabel(ms: number | undefined): string {
+  if (!ms) return "20 min";
+  return IDLE_TIMEOUT_LABELS[ms] ?? `${Math.round(ms / 60_000)} min`;
+}
+
+function formatTimestamp(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function matchStatusBadgeVariant(
+  status: MatchDetailResponse["match"]["status"] | undefined
+): "live" | "reconnecting" | "neutral" {
+  if (status === "live") return "live";
+  if (status === "innings_break") return "reconnecting";
+  return "neutral";
 }
 
 export function AdminDashboard() {
@@ -45,13 +85,14 @@ export function AdminDashboard() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [status, setStatus] = useState<AdminMatchStatusResponse | null>(null);
+  const [matchDetail, setMatchDetail] = useState<MatchDetailResponse | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [intervalMs, setIntervalMs] = useState<number>(2500);
+  const [autoIdleStopMs, setAutoIdleStopMs] = useState<number>(1_200_000);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(false);
 
-  // Track browser connectivity so admin controls pause cleanly offline
   useEffect(() => {
     if (typeof window === "undefined") return;
     const sync = () => {
@@ -66,7 +107,6 @@ export function AdminDashboard() {
     };
   }, []);
 
-  // Restore saved session on mount
   useEffect(() => {
     let cancelled = false;
     const saved =
@@ -74,16 +114,7 @@ export function AdminDashboard() {
         ? window.localStorage.getItem(AUTH_TOKEN_KEY)
         : null;
 
-    if (!saved) {
-      queueMicrotask(() => {
-        if (!cancelled) setCheckingSession(false);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    if (isOffline) {
+    if (!saved || isOffline) {
       queueMicrotask(() => {
         if (!cancelled) setCheckingSession(false);
       });
@@ -109,29 +140,47 @@ export function AdminDashboard() {
   }, [isOffline]);
 
   const refreshStatus = useCallback(async (token: string) => {
-    const res = await fetchAdminStatus(DEFAULT_MATCH_ID, token);
-    if (res.ok) {
-      setStatus(res.data);
-      setIntervalMs(res.data.simulation.intervalMs);
+    const [adminRes, detailRes] = await Promise.all([
+      fetchAdminStatus(DEFAULT_MATCH_ID, token),
+      fetchMatchDetail(DEFAULT_MATCH_ID).catch(() => null),
+    ]);
+    if (adminRes.ok) {
+      setStatus(adminRes.data);
+      setIntervalMs(adminRes.data.simulation.intervalMs);
+      if (adminRes.data.simulation.autoIdleStopMs) {
+        setAutoIdleStopMs(adminRes.data.simulation.autoIdleStopMs);
+      }
       setStatusError(null);
     } else {
-      setStatusError(res.error);
+      setStatusError(adminRes.error);
+    }
+    if (detailRes) {
+      setMatchDetail(detailRes);
     }
   }, []);
 
-  // Poll admin telemetry every 3 seconds when signed in as admin and online
   useEffect(() => {
     if (!authToken || currentUser?.role !== "admin" || isOffline) return;
     let cancelled = false;
 
     const poll = () => {
-      void fetchAdminStatus(DEFAULT_MATCH_ID, authToken).then((res) => {
+      void Promise.all([
+        fetchAdminStatus(DEFAULT_MATCH_ID, authToken),
+        fetchMatchDetail(DEFAULT_MATCH_ID).catch(() => null),
+      ]).then(([adminRes, detailRes]) => {
         if (cancelled) return;
-        if (res.ok) {
-          setStatus(res.data);
+        if (adminRes.ok) {
+          setStatus(adminRes.data);
+          setIntervalMs(adminRes.data.simulation.intervalMs);
+          if (adminRes.data.simulation.autoIdleStopMs) {
+            setAutoIdleStopMs(adminRes.data.simulation.autoIdleStopMs);
+          }
           setStatusError(null);
         } else {
-          setStatusError(res.error);
+          setStatusError(adminRes.error);
+        }
+        if (detailRes) {
+          setMatchDetail(detailRes);
         }
       });
     };
@@ -172,14 +221,19 @@ export function AdminDashboard() {
     setAuthToken(null);
     setCurrentUser(null);
     setStatus(null);
+    setMatchDetail(null);
     setStatusError(null);
     setFeedback(null);
   }
 
   async function runAction(
     action: "start" | "stop" | "set_mode" | "reset",
-    mode?: SimulationMode,
-    customInterval?: number
+    options?: {
+      mode?: SimulationMode;
+      intervalMs?: number;
+      autoIdleStopMs?: number;
+      message?: string;
+    }
   ) {
     if (!authToken) return;
     if (
@@ -196,21 +250,23 @@ export function AdminDashboard() {
     try {
       const res = await controlSimulation(DEFAULT_MATCH_ID, authToken, {
         action,
-        mode,
-        intervalMs: customInterval ?? intervalMs,
+        mode: options?.mode,
+        intervalMs: options?.intervalMs ?? intervalMs,
+        autoIdleStopMs: options?.autoIdleStopMs,
       });
       if (!res.ok) {
         setStatusError(res.error);
         return;
       }
       setFeedback(
-        action === "start"
-          ? "Simulator started."
-          : action === "stop"
-            ? "Simulator stopped."
-            : action === "reset"
-              ? "Demo match reset to 0/0. Click Start Simulator to begin a fresh match."
-              : `Updated simulation mode to ${mode}.`
+        options?.message ??
+          (action === "start"
+            ? "Simulator started."
+            : action === "stop"
+              ? "Simulator stopped."
+              : action === "reset"
+                ? "Demo match reset to 0/0. Click Start Simulator to begin a fresh match."
+                : `Saved default mode updated to ${options?.mode}.`)
       );
       await refreshStatus(authToken);
     } finally {
@@ -218,31 +274,48 @@ export function AdminDashboard() {
     }
   }
 
+  const inputTokens = status?.ai.inputTokens ?? 0;
+  const cachedTokens = status?.ai.cachedInputTokens ?? 0;
+  const outputTokens = status?.ai.outputTokens ?? 0;
+  const totalTokens = inputTokens + outputTokens;
+  const cacheHitPct =
+    inputTokens > 0 ? Math.round((cachedTokens / inputTokens) * 100) : 0;
+  const spendUsd = status?.ai.estimatedCostUsd ?? 0;
+  const spendInr = spendUsd * APPROX_INR_PER_USD;
+  const activeMode = status?.simulation.mode ?? "AUTO";
+  const currentScore = matchDetail?.match.score;
+
   return (
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-4">
+        <div className="mx-auto flex h-14 max-w-[1160px] items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex items-center gap-3">
             <Link
               href="/"
               className="rounded-full bg-surface-sunken px-3 py-1.5 text-xs font-bold text-lime transition-colors hover:bg-pastel-sky"
             >
               ← Match Centre
             </Link>
-            <div>
-              <h1 className="text-sm font-bold text-foreground">
-                Krikbuzz Admin Console
-              </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm font-bold text-foreground">Admin Console</h1>
+              {currentUser?.role === "admin" && (
+                <Badge
+                  variant={status?.simulation.isRunning ? "live" : "neutral"}
+                  className="text-[10px] uppercase tracking-wider"
+                >
+                  {status?.simulation.isRunning ? "Running" : "Stopped"}
+                </Badge>
+              )}
             </div>
           </div>
 
           {currentUser && (
-            <div className="flex items-center gap-3">
-              <span className="hidden text-xs font-medium text-foreground-muted sm:inline">
-                {currentUser.email}{" "}
+            <div className="flex items-center gap-2.5">
+              <span className="hidden items-center gap-1.5 text-xs font-medium text-foreground-muted sm:inline-flex">
+                <span>{currentUser.email}</span>
                 <Badge
                   variant={currentUser.role === "admin" ? "live" : "neutral"}
-                  className="ml-1 text-[10px] uppercase"
+                  className="text-[10px] uppercase"
                 >
                   {currentUser.role}
                 </Badge>
@@ -257,7 +330,7 @@ export function AdminDashboard() {
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-[1200px] space-y-5 px-4 py-6 sm:px-6"
+        className="mx-auto w-full max-w-[1160px] space-y-5 px-4 py-6 sm:px-6"
       >
         {isOffline && (
           <div
@@ -271,6 +344,7 @@ export function AdminDashboard() {
             </p>
           </div>
         )}
+
         {checkingSession ? (
           <Card tone="sky" className="p-6 text-sm text-foreground-muted">
             Checking session…
@@ -287,10 +361,9 @@ export function AdminDashboard() {
               >
                 <div className="space-y-3 rounded-xl bg-surface p-4 shadow-xs">
                   <p className="text-xs text-foreground-muted">
-                    Sign in with the seeded administrator account from your root{" "}
-                    <code className="font-mono text-foreground">.env</code>{" "}
-                    (<code className="font-mono">ADMIN_EMAIL</code> /{" "}
-                    <code className="font-mono">ADMIN_PASSWORD</code>).
+                    Sign in with your administrator account (
+                    <code className="font-mono text-foreground">ADMIN_EMAIL</code> /{" "}
+                    <code className="font-mono text-foreground">ADMIN_PASSWORD</code>).
                   </p>
                   <div className="space-y-1.5">
                     <label
@@ -304,7 +377,7 @@ export function AdminDashboard() {
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="admin@krikbuzz.local"
+                      placeholder="admin@yourdomain.com"
                       required
                     />
                   </div>
@@ -361,7 +434,7 @@ export function AdminDashboard() {
                 <p className="rounded-xl bg-surface p-4 text-xs text-foreground-muted shadow-xs">
                   Signed in as <strong className="text-foreground">{currentUser.email}</strong>{" "}
                   with role <code className="font-mono">{currentUser.role}</code>.
-                  Simulation controls and telemetry require the{" "}
+                  Simulation controls require the{" "}
                   <code className="font-mono font-bold">admin</code> role.
                 </p>
                 <div className="flex gap-2">
@@ -380,20 +453,24 @@ export function AdminDashboard() {
           </div>
         ) : (
           <>
-            {/* Top summary bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Header & Match Status Summary */}
+            <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 className="text-2xl font-bold tracking-tight text-foreground">
                   Demo Match Operations
                 </h2>
-                <p className="text-xs text-foreground-muted">
-                  Match ID: <code className="font-mono text-foreground">{DEFAULT_MATCH_ID}</code>{" "}
-                  · PostgreSQL-leased single simulator · Auto-refreshes every 3s
+                <p className="mt-0.5 text-xs text-foreground-muted">
+                  Match <code className="font-mono font-semibold text-foreground">{DEFAULT_MATCH_ID}</code>{" "}
+                  · PostgreSQL lease · Auto-refreshes every 3s ·{" "}
+                  <span className="font-medium text-lime">
+                    Admin sessions excluded from viewer count
+                  </span>
                 </p>
               </div>
               <Button
                 variant="outline"
                 size="sm"
+                disabled={busy || isOffline}
                 onClick={() => authToken && void refreshStatus(authToken)}
               >
                 Refresh now
@@ -403,7 +480,7 @@ export function AdminDashboard() {
             {statusError && (
               <p
                 role="alert"
-                className="rounded-xl border border-wicket-border bg-pastel-rose px-4 py-2.5 text-xs text-wicket"
+                className="rounded-xl border border-wicket-border bg-pastel-rose px-4 py-2.5 text-xs font-medium text-wicket"
               >
                 {statusError}
               </p>
@@ -411,90 +488,139 @@ export function AdminDashboard() {
             {feedback && (
               <p
                 role="status"
-                className="rounded-xl bg-pastel-mint px-4 py-2.5 text-xs font-medium text-live"
+                className="rounded-xl border border-live-border bg-pastel-mint px-4 py-2.5 text-xs font-medium text-live"
               >
                 {feedback}
               </p>
             )}
 
-            {/* Simulation Controls & Metrics */}
-            <Card tone="sky">
-              <CardHeader>
-                <CardTitle>Simulation Lifecycle</CardTitle>
-                <Badge
-                  variant={status?.simulation.isRunning ? "live" : "neutral"}
-                  className="bg-surface text-[11px] uppercase tracking-wider"
-                >
-                  {status?.simulation.isRunning ? "Running" : "Stopped"}
-                </Badge>
-              </CardHeader>
-
-              <div className="space-y-4 px-4 pb-5">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                  <div className="rounded-xl bg-surface p-3.5 shadow-xs tabular-nums">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
-                      Mode
-                    </p>
-                    <p className="mt-1 font-mono text-lg font-black text-foreground">
-                      {status?.simulation.mode ?? "—"}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-surface p-3.5 shadow-xs tabular-nums">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
-                      Active Viewers
-                    </p>
-                    <p className="mt-1 font-mono text-lg font-black text-foreground">
-                      {status?.simulation.activeViewers ?? 0}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-surface p-3.5 shadow-xs tabular-nums">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
-                      Current Seq
-                    </p>
-                    <p className="mt-1 font-mono text-lg font-black text-lime">
-                      {status?.simulation.lastSeq ?? 0}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-surface p-3.5 shadow-xs tabular-nums">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
-                      Uptime
-                    </p>
-                    <p className="mt-1 font-mono text-lg font-black text-foreground">
-                      {formatUptime(status?.uptimeSeconds)}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-surface p-3.5 shadow-xs tabular-nums">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
-                      Cadence
-                    </p>
-                    <p className="mt-1 font-mono text-lg font-black text-foreground">
-                      {status?.simulation.intervalMs ?? intervalMs}ms
-                    </p>
-                  </div>
+            {/* Live Match Snapshot Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-surface px-5 py-4 shadow-xs">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-bold text-foreground">
+                    {matchDetail?.match.title ?? "IND vs AUS — Live T20"}
+                  </p>
+                  <Badge
+                    variant={matchStatusBadgeVariant(matchDetail?.match.status)}
+                    className="text-[10px] uppercase tracking-wider"
+                  >
+                    {matchDetail?.match.status?.replace("_", " ") ?? "loading"}
+                  </Badge>
                 </div>
+                <p className="mt-1 text-xs text-foreground-muted">
+                  {matchDetail?.match.resultSummary
+                    ? matchDetail.match.resultSummary
+                    : matchDetail?.match.currentInnings === 2 &&
+                        matchDetail.match.target
+                      ? `Innings 2 · Target ${matchDetail.match.target}`
+                      : `Innings ${matchDetail?.match.currentInnings ?? 1} · ${matchDetail?.match.format ?? "T20"}`}
+                </p>
+              </div>
+              <div className="text-right tabular-nums">
+                <p className="font-mono text-2xl font-black tracking-tight text-foreground">
+                  {currentScore
+                    ? `${currentScore.runs}/${currentScore.wickets}`
+                    : "0/0"}
+                </p>
+                <p className="font-mono text-[11px] font-medium text-foreground-subtle">
+                  {currentScore
+                    ? `${currentScore.overs} ov · CRR ${currentScore.runRate.toFixed(2)}`
+                    : "0.0 ov"}
+                </p>
+              </div>
+            </div>
 
-                {/* Action buttons */}
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-surface p-4 shadow-xs">
-                  <div className="flex flex-wrap items-center gap-2">
+            {/* Key Simulation KPIs */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 tabular-nums">
+              {[
+                {
+                  label: "Saved Mode",
+                  value: activeMode,
+                  sub: status?.simulation.isRunning ? "Loop active" : "Loop paused",
+                  accent: false,
+                },
+                {
+                  label: "Fan Viewers",
+                  value: String(status?.simulation.activeViewers ?? 0),
+                  sub: "Admin excluded",
+                  accent: false,
+                },
+                {
+                  label: "Current Seq",
+                  value: String(status?.simulation.lastSeq ?? 0),
+                  sub: `${status?.simulation.intervalMs ?? intervalMs}ms cadence`,
+                  accent: true,
+                },
+                {
+                  label: "Uptime",
+                  value: formatUptime(status?.uptimeSeconds),
+                  sub: status?.simulation.isRunning ? "Current run" : "Idle",
+                  accent: false,
+                },
+                {
+                  label: "Idle Hold",
+                  value: formatIdleLabel(status?.simulation.autoIdleStopMs ?? autoIdleStopMs),
+                  sub: "AUTO stop timer",
+                  accent: false,
+                },
+              ].map((kpi) => (
+                <div
+                  key={kpi.label}
+                  className="rounded-2xl border border-border bg-surface p-4 shadow-xs"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                    {kpi.label}
+                  </p>
+                  <p
+                    className={`mt-1.5 font-mono text-xl font-black ${
+                      kpi.accent ? "text-lime" : "text-foreground"
+                    }`}
+                  >
+                    {kpi.value}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-foreground-subtle">
+                    {kpi.sub}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Controls Row: Lifecycle & Mode + Timing & Idle Timeout */}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card tone="sky">
+                <CardHeader>
+                  <CardTitle>Simulation Controls</CardTitle>
+                  <Badge
+                    variant={status?.simulation.isRunning ? "live" : "neutral"}
+                    className="bg-surface text-[10px] uppercase tracking-wider"
+                  >
+                    {status?.simulation.isRunning ? "Running" : "Stopped"}
+                  </Badge>
+                </CardHeader>
+
+                <div className="space-y-4 px-4 pb-5">
+                  <div className="flex flex-wrap gap-2 rounded-xl bg-surface p-3.5 shadow-xs">
                     <Button
                       variant="primary"
-                      size="lg"
+                      size="md"
                       disabled={busy || isOffline || Boolean(status?.simulation.isRunning)}
                       onClick={() => void runAction("start")}
                     >
-                      Start Simulator
+                      Start
                     </Button>
                     <Button
                       variant="outline"
-                      size="lg"
+                      size="md"
                       disabled={busy || isOffline || !status?.simulation.isRunning}
                       onClick={() => void runAction("stop")}
                     >
-                      Stop Simulator
+                      Stop
                     </Button>
                     <Button
                       variant="outline"
-                      size="lg"
+                      size="md"
+                      className="ml-auto border-wicket-border text-wicket hover:bg-pastel-rose"
                       disabled={busy || isOffline}
                       onClick={() => void runAction("reset")}
                     >
@@ -502,35 +628,86 @@ export function AdminDashboard() {
                     </Button>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-foreground-muted">
-                      Saved Default Mode:
-                    </span>
-                    {(["MANUAL", "AUTO", "ALWAYS"] as SimulationMode[]).map(
-                      (mode) => (
-                        <Button
-                          key={mode}
-                          size="sm"
-                          variant={
-                            status?.simulation.mode === mode
-                              ? "primary"
-                              : "outline"
-                          }
-                          disabled={busy || isOffline}
-                          onClick={() => void runAction("set_mode", mode)}
-                        >
-                          {mode}
-                        </Button>
-                      )
-                    )}
+                  <div className="rounded-xl bg-surface p-4 shadow-xs">
+                    <p className="text-xs font-semibold text-foreground">
+                      Saved Default Mode
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-3 gap-2">
+                      {(["MANUAL", "AUTO", "ALWAYS"] as SimulationMode[]).map(
+                        (mode) => (
+                          <Button
+                            key={mode}
+                            size="sm"
+                            variant={activeMode === mode ? "primary" : "outline"}
+                            disabled={busy || isOffline}
+                            onClick={() => void runAction("set_mode", { mode })}
+                          >
+                            {mode}
+                          </Button>
+                        )
+                      )}
+                    </div>
+                    <p className="mt-2.5 text-[11px] leading-relaxed text-foreground-muted">
+                      {MODE_DESCRIPTIONS[activeMode]}
+                    </p>
                   </div>
                 </div>
+              </Card>
 
-                {/* Interval selector + Lease metadata */}
-                <div className="grid gap-3 lg:grid-cols-2">
+              <Card tone="mint">
+                <CardHeader>
+                  <CardTitle>Timing &amp; Idle Timeout</CardTitle>
+                  <Badge variant="neutral" className="bg-surface text-[10px]">
+                    Persisted in DB
+                  </Badge>
+                </CardHeader>
+
+                <div className="space-y-4 px-4 pb-5">
                   <div className="rounded-xl bg-surface p-4 shadow-xs">
-                    <p className="text-xs font-semibold text-foreground-muted">
-                      Delivery Interval (demo requires ≤ 3000ms)
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="idle-hold-select"
+                        className="text-xs font-semibold text-foreground"
+                      >
+                        AUTO Idle Hold Timeout
+                      </label>
+                      <span className="font-mono text-[11px] font-semibold text-live">
+                        {formatIdleLabel(autoIdleStopMs)}
+                      </span>
+                    </div>
+                    <select
+                      id="idle-hold-select"
+                      value={autoIdleStopMs}
+                      disabled={busy || isOffline}
+                      onChange={(e) => {
+                        const nextMs = Number(e.target.value);
+                        setAutoIdleStopMs(nextMs);
+                        void runAction("set_mode", {
+                          mode: activeMode,
+                          autoIdleStopMs: nextMs,
+                          message: `Updated AUTO idle hold timeout to ${formatIdleLabel(nextMs)}.`,
+                        });
+                      }}
+                      className="mt-2 h-10 w-full rounded-xl border border-border-strong bg-surface-sunken px-3 text-sm font-medium text-foreground outline-none transition-colors focus:border-lime disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {AUTO_IDLE_STOP_OPTIONS_MS.map((ms) => (
+                        <option key={ms} value={ms}>
+                          {IDLE_TIMEOUT_LABELS[ms]}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-2 text-[11px] leading-relaxed text-foreground-muted">
+                      In <strong>AUTO</strong> mode, stops the simulator after no
+                      non-admin fans are connected for this duration.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-surface p-4 shadow-xs">
+                    <p className="text-xs font-semibold text-foreground">
+                      Delivery Interval{" "}
+                      <span className="font-normal text-foreground-subtle">
+                        (demo requires ≤ 3000ms)
+                      </span>
                     </p>
                     <div className="mt-2.5 flex flex-wrap gap-2">
                       {INTERVAL_OPTIONS.map((ms) => (
@@ -540,17 +717,15 @@ export function AdminDashboard() {
                           disabled={busy || isOffline}
                           onClick={() => {
                             setIntervalMs(ms);
-                            if (status?.simulation.mode) {
-                              void runAction(
-                                "set_mode",
-                                status.simulation.mode,
-                                ms
-                              );
-                            }
+                            void runAction("set_mode", {
+                              mode: activeMode,
+                              intervalMs: ms,
+                              message: `Updated delivery interval to ${ms}ms.`,
+                            });
                           }}
-                          className={`rounded-full px-3 py-1.5 font-mono text-xs font-bold transition-colors ${
+                          className={`rounded-full px-3.5 py-1.5 font-mono text-xs font-bold transition-colors disabled:opacity-50 ${
                             intervalMs === ms
-                              ? "bg-lime text-lime-foreground"
+                              ? "bg-lime text-lime-foreground shadow-xs"
                               : "bg-surface-sunken text-foreground-muted hover:bg-pastel-sky hover:text-foreground"
                           }`}
                         >
@@ -559,37 +734,11 @@ export function AdminDashboard() {
                       ))}
                     </div>
                   </div>
-
-                  <div className="rounded-xl bg-surface p-4 text-xs shadow-xs">
-                    <p className="font-semibold text-foreground-muted">
-                      Lease Metadata
-                    </p>
-                    <dl className="mt-2 space-y-1 font-mono text-[11px] text-foreground">
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-foreground-subtle">leaseOwner</dt>
-                        <dd className="truncate">
-                          {status?.simulation.leaseOwner ?? "none"}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-foreground-subtle">leaseExpiresAt</dt>
-                        <dd className="truncate">
-                          {status?.simulation.leaseExpiresAt ?? "—"}
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <dt className="text-foreground-subtle">lastViewerAt</dt>
-                        <dd className="truncate">
-                          {status?.simulation.lastViewerAt ?? "—"}
-                        </dd>
-                      </div>
-                    </dl>
-                  </div>
                 </div>
-              </div>
-            </Card>
+              </Card>
+            </div>
 
-            {/* AI Telemetry */}
+            {/* AI Usage & Expenditure */}
             <Card tone="periwinkle">
               <CardHeader>
                 <CardTitle>AI Usage &amp; Expenditure</CardTitle>
@@ -597,43 +746,118 @@ export function AdminDashboard() {
                   Live Telemetry
                 </Badge>
               </CardHeader>
-              <div className="grid grid-cols-2 gap-3 px-4 pb-5 sm:grid-cols-3 lg:grid-cols-7 tabular-nums">
-                {[
-                  { label: "Queued Jobs", value: status?.ai.queued ?? 0 },
-                  { label: "Completed", value: status?.ai.completed ?? 0 },
-                  { label: "Failed", value: status?.ai.failed ?? 0 },
-                  { label: "Input Tokens", value: status?.ai.inputTokens ?? 0 },
-                  {
-                    label: "Cached Tokens",
-                    value: status?.ai.cachedInputTokens ?? 0,
-                  },
-                  { label: "Output Tokens", value: status?.ai.outputTokens ?? 0 },
-                ].map((item) => (
-                  <div
-                    key={item.label}
-                    className="rounded-xl bg-surface p-3.5 shadow-xs"
-                  >
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
-                      {item.label}
-                    </p>
-                    <p className="mt-1 font-mono text-base font-black text-foreground">
-                      {item.value}
-                    </p>
-                  </div>
-                ))}
-                <div className="rounded-xl bg-surface p-3.5 shadow-xs">
+              <div className="grid grid-cols-2 gap-3 px-4 pb-5 sm:grid-cols-4 tabular-nums">
+                <div className="rounded-xl bg-surface p-4 shadow-xs">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
                     Est. Spend
                   </p>
-                  <p className="mt-1 font-mono text-base font-black text-foreground">
-                    ₹{((status?.ai.estimatedCostUsd ?? 0) * APPROX_INR_PER_USD).toFixed(4)}
+                  <p className="mt-1 font-mono text-xl font-black text-foreground">
+                    ₹{spendInr.toFixed(4)}
                   </p>
-                  <p className="mt-0.5 font-mono text-[10px] text-foreground-subtle">
-                    ${(status?.ai.estimatedCostUsd ?? 0).toFixed(4)}
+                  <p className="mt-0.5 font-mono text-[11px] text-foreground-subtle">
+                    ${spendUsd.toFixed(4)} USD
+                  </p>
+                </div>
+                <div className="rounded-xl bg-surface p-4 shadow-xs">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                    Completed Jobs
+                  </p>
+                  <p className="mt-1 font-mono text-xl font-black text-live">
+                    {status?.ai.completed ?? 0}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-foreground-subtle">
+                    {status?.ai.queued ?? 0} queued
+                  </p>
+                </div>
+                <div className="rounded-xl bg-surface p-4 shadow-xs">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                    Failed Jobs
+                  </p>
+                  <p
+                    className={`mt-1 font-mono text-xl font-black ${
+                      (status?.ai.failed ?? 0) > 0 ? "text-wicket" : "text-foreground"
+                    }`}
+                  >
+                    {status?.ai.failed ?? 0}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-foreground-subtle">
+                    Bounded retries
+                  </p>
+                </div>
+                <div className="rounded-xl bg-surface p-4 shadow-xs">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                    Cache Hit Rate
+                  </p>
+                  <p className="mt-1 font-mono text-xl font-black text-lime">
+                    {cacheHitPct}%
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] text-foreground-subtle">
+                    {cachedTokens.toLocaleString()} cached
+                  </p>
+                </div>
+                <div className="rounded-xl bg-surface p-3.5 shadow-xs">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                    Input Tokens
+                  </p>
+                  <p className="mt-1 font-mono text-base font-black text-foreground">
+                    {inputTokens.toLocaleString()}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-surface p-3.5 shadow-xs">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                    Cached Tokens
+                  </p>
+                  <p className="mt-1 font-mono text-base font-black text-foreground">
+                    {cachedTokens.toLocaleString()}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-surface p-3.5 shadow-xs">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                    Output Tokens
+                  </p>
+                  <p className="mt-1 font-mono text-base font-black text-foreground">
+                    {outputTokens.toLocaleString()}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-surface p-3.5 shadow-xs">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
+                    Total Tokens
+                  </p>
+                  <p className="mt-1 font-mono text-base font-black text-foreground">
+                    {totalTokens.toLocaleString()}
                   </p>
                 </div>
               </div>
             </Card>
+
+            {/* Compact Lease Diagnostics */}
+            <div className="rounded-2xl border border-border bg-surface px-5 py-3.5 text-xs shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                <span className="font-semibold text-foreground-muted">
+                  PostgreSQL Lease
+                </span>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1 font-mono text-[11px] tabular-nums">
+                  <span>
+                    <span className="text-foreground-subtle">owner: </span>
+                    <span className="text-foreground">
+                      {status?.simulation.leaseOwner ?? "none"}
+                    </span>
+                  </span>
+                  <span>
+                    <span className="text-foreground-subtle">expires: </span>
+                    <span className="text-foreground">
+                      {formatTimestamp(status?.simulation.leaseExpiresAt)}
+                    </span>
+                  </span>
+                  <span>
+                    <span className="text-foreground-subtle">lastFanViewer: </span>
+                    <span className="text-foreground">
+                      {formatTimestamp(status?.simulation.lastViewerAt)}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </div>
           </>
         )}
       </main>

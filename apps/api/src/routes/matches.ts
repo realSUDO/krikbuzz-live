@@ -1,10 +1,11 @@
 import { Router, type RequestHandler } from 'express';
-import type {
-  ApiError,
-  BallsReplayResponse,
-  MatchListResponse,
-  SimulateRequest,
-  SimulationMode,
+import {
+  AUTO_IDLE_STOP_OPTIONS_MS,
+  type ApiError,
+  type BallsReplayResponse,
+  type MatchListResponse,
+  type SimulateRequest,
+  type SimulationMode,
 } from '@krikbuzz/shared';
 import type { MatchRepository } from '../services/match-repository.js';
 import {
@@ -13,6 +14,7 @@ import {
   type SimulationManager,
 } from '../simulation/simulator.js';
 
+const VALID_IDLE_TIMEOUTS = new Set<number>(AUTO_IDLE_STOP_OPTIONS_MS);
 const VALID_MODES = new Set<SimulationMode>(['AUTO', 'ALWAYS', 'MANUAL']);
 const VALID_ACTIONS = new Set<SimulateRequest['action']>([
   'start',
@@ -165,6 +167,22 @@ export function createMatchRouter(options: MatchRouterOptions): Router {
       }
     }
 
+    if (body.autoIdleStopMs !== undefined) {
+      if (
+        typeof body.autoIdleStopMs !== 'number' ||
+        !Number.isInteger(body.autoIdleStopMs) ||
+        !VALID_IDLE_TIMEOUTS.has(body.autoIdleStopMs)
+      ) {
+        sendError(
+          res,
+          400,
+          'Body field "autoIdleStopMs" must be one of: 60000, 300000, 600000, 1200000',
+          'INVALID_IDLE_TIMEOUT',
+        );
+        return;
+      }
+    }
+
     if (body.action === 'set_mode' && !body.mode) {
       sendError(
         res,
@@ -191,6 +209,7 @@ export function createMatchRouter(options: MatchRouterOptions): Router {
           matchId,
           body.mode!,
           body.intervalMs,
+          body.autoIdleStopMs,
         );
       }
       res.json(status);

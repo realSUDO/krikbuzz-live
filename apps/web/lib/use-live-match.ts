@@ -35,10 +35,22 @@ export type LiveMatchHookResult = {
 
 const MAX_RECONNECT_DELAY_MS = 15_000;
 const CACHE_WRITE_THROTTLE_MS = 1_500;
+const AUTH_TOKEN_KEY = "krikbuzz_auth_token";
+const WS_AUTH_PROTOCOL = "krikbuzz-auth";
+
+function readStoredAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
 
 export function useLiveMatch(
   matchId: string,
-  enabled = true
+  enabled = true,
+  authToken?: string | null
 ): LiveMatchHookResult {
   const [source, setSource] = useState<"mock" | "api">("mock");
   const [detail, setDetail] = useState<MatchDetailResponse | null>(null);
@@ -174,7 +186,10 @@ export function useLiveMatch(
       }
 
       const wsUrl = buildMatchWsUrl(matchId, sinceSeq);
-      const ws = new WebSocket(wsUrl);
+      const token = authToken ?? readStoredAuthToken();
+      const ws = token
+        ? new WebSocket(wsUrl, [WS_AUTH_PROTOCOL, token])
+        : new WebSocket(wsUrl);
       socket = ws;
 
       ws.onopen = () => {
@@ -390,7 +405,7 @@ export function useLiveMatch(
       window.removeEventListener("pagehide", handlePageHide);
       socket?.close();
     };
-  }, [matchId, enabled, reconnectToken]);
+  }, [matchId, enabled, reconnectToken, authToken]);
 
   return {
     source,

@@ -1,15 +1,39 @@
 import type http from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { RealtimeEvent } from '@krikbuzz/shared';
+import type { AuthService } from '../auth/service.js';
 import type { MatchRepository } from '../services/match-repository.js';
 import { getMatchChannel, type EventBus } from './pubsub.js';
+
+export const WS_AUTH_PROTOCOL = 'krikbuzz-auth';
 
 export type ViewerHooks = {
   onViewerConnect?: (matchId: string, activeCount: number) => void;
   onViewerDisconnect?: (matchId: string, activeCount: number) => void;
 };
 
-type TrackedSocket = WebSocket & { isAlive?: boolean };
+type TrackedSocket = WebSocket & { isAlive?: boolean; isAdminViewer?: boolean };
+
+export function extractWsBearerToken(req: http.IncomingMessage): string | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token) return token;
+  }
+
+  const rawProto = req.headers['sec-websocket-protocol'];
+  const protoHeader = Array.isArray(rawProto) ? rawProto.join(',') : rawProto;
+  if (!protoHeader) return null;
+
+  const parts = protoHeader
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length >= 2 && parts[0] === WS_AUTH_PROTOCOL) {
+    return parts[1] ?? null;
+  }
+  return null;
+}
 
 export class RealtimeHub {
   private readonly wss: WebSocketServer;
@@ -22,8 +46,14 @@ export class RealtimeHub {
     private readonly eventBus: EventBus,
     private readonly hooks: ViewerHooks = {},
     private readonly heartbeatIntervalMs = 25_000,
+    private readonly authService: Pick<AuthService, 'validateBearerToken'> | null = null,
   ) {
-    this.wss = new WebSocketServer({ server, path: '/ws' });
+    this.wss = new WebSocketServer({
+      server,
+      path: '/ws',
+      handleProtocols: (protocols) =>
+        protocols.has(WS_AUTH_PROTOCOL) ? WS_AUTH_PROTOCOL : false,
+    });
 
     this.wss.on('connection', (socket, req) => {
       void this.handleConnection(socket as TrackedSocket, req);
@@ -110,9 +140,31 @@ export class RealtimeHub {
       return;
     }
 
-    // Track viewer & notify AUTO simulation controller
-    const viewerCount = this.addViewer(matchId, socket);
-    this.hooks.onViewerConnect?.(matchId, viewerCount);
+    // Server-verified admin check: admin sessions still receive live updates
+    // but are excluded from active viewer count, AUTO auto-start, and idle keep-alive.
+    let isAdminViewer = false;
+    if (this.authService) {
+      const token = extractWsBearerToken(req);
+      if (token) {
+        try {
+          const user = await this.authService.validateBearerToken(token);
+          isAdminViewer = user?.role === 'admin';
+        } catch {
+          isAdminViewer = false;
+        }
+      }
+    }
+    socket.isAdminViewer = isAdminViewer;
+
+    if (socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    // Track non-admin fan viewer & notify AUTO simulation controller
+    if (!isAdminViewer) {
+      const viewerCount = this.addViewer(matchId, socket);
+      this.hooks.onViewerConnect?.(matchId, viewerCount);
+    }
 
     // ── Ordered Replay Protocol (zero gaps, zero duplicates) ──────────
     // 1. Subscribe to live channel BEFORE querying PostgreSQL.
@@ -151,8 +203,10 @@ export class RealtimeHub {
       if (closed) return;
       closed = true;
       void unsubscribe();
-      const remaining = this.removeViewer(matchId, socket);
-      this.hooks.onViewerDisconnect?.(matchId, remaining);
+      if (!socket.isAdminViewer) {
+        const remaining = this.removeViewer(matchId, socket);
+        this.hooks.onViewerDisconnect?.(matchId, remaining);
+      }
     };
 
     socket.once('close', cleanup);
