@@ -195,6 +195,7 @@ export function MatchCentre() {
   const [viewportKbOpen, setViewportKbOpen] = useState(false);
   const [mobileViewportHeight, setMobileViewportHeight] = useState<number | null>(null);
   const baseViewportHeightRef = useRef<number>(0);
+  const wasKbRef = useRef(false);
 
   // Track visualViewport height & soft keyboard state for iOS + Android PWA Chat/Ask pinning
   // (Handles both Android interactiveWidget=resizes-content where window.innerHeight shrinks
@@ -209,6 +210,7 @@ export function MatchCentre() {
     const update = () => {
       const isMobile = !window.matchMedia("(min-width: 1024px)").matches;
       if (!isMobile) {
+        wasKbRef.current = false;
         setViewportKbOpen(false);
         setMobileViewportHeight(null);
         return;
@@ -219,6 +221,13 @@ export function MatchCentre() {
       const shrinkFromBase = baseViewportHeightRef.current - vv.height;
       const shrinkFromInner = window.innerHeight - vv.height;
       const isKb = shrinkFromBase > 140 || shrinkFromInner > 120;
+
+      // When the soft keyboard closes (e.g. Android back/hide button leaves <input> focused),
+      // clear composerFocused so MobileTabBar immediately reappears.
+      if (wasKbRef.current && !isKb) {
+        setComposerFocused(false);
+      }
+      wasKbRef.current = isKb;
       setViewportKbOpen(isKb);
       setMobileViewportHeight(isKb ? Math.round(vv.height) : null);
     };
