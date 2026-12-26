@@ -31,12 +31,15 @@ import {
   calculateRequiredRunRate,
   computeBatterStats,
   computeBowlerStats,
+  computeCompletedOversByBowler,
   computeCurrentPartnership,
   computeFallOfWickets,
   computeRecentOvers,
   deriveActiveCrease,
   getBowlingRotation,
   getPredictionBucket,
+  isNextBallFreeHit,
+  type DeliveryContext,
   type DeliveryOutcome,
   type PersistedDeliveryLike,
 } from '../domain/cricket.js';
@@ -114,6 +117,11 @@ export interface MatchRepository {
     matchId: string,
     ownerId: string,
     outcome: DeliveryOutcome,
+  ): Promise<CommitDeliveryResult | null>;
+  commitNextDeliveryWithContext?(
+    matchId: string,
+    ownerId: string,
+    buildOutcome: (context: DeliveryContext) => DeliveryOutcome,
   ): Promise<CommitDeliveryResult | null>;
   resetMatch?(matchId: string): Promise<SimulationControlRow | null>;
 }
@@ -687,6 +695,14 @@ export class PostgresMatchRepository implements MatchRepository {
     ownerId: string,
     outcome: DeliveryOutcome,
   ): Promise<CommitDeliveryResult | null> {
+    return this.commitNextDeliveryWithContext(matchId, ownerId, () => outcome);
+  }
+
+  async commitNextDeliveryWithContext(
+    matchId: string,
+    ownerId: string,
+    buildOutcome: (context: DeliveryContext) => DeliveryOutcome,
+  ): Promise<CommitDeliveryResult | null> {
     return this.db.transaction(async (tx) => {
       // Lock the simulation control row and verify lease ownership inside the transaction
       const [ctrl] = await tx
@@ -758,6 +774,25 @@ export class PostgresMatchRepository implements MatchRepository {
         .filter((d) => d.overNumber === currentOverNumber)
         .reduce((sum, d) => sum + d.totalRuns, 0);
 
+      const strikerBallsFaced = parsedInnDeliveries.filter(
+        (d) => d.strikerId === crease.strikerId && d.extraType !== 'wide',
+      ).length;
+      const outcome = buildOutcome({
+        inningsNumber: activeInningsNumber,
+        legalBalls: innRow.legalBalls,
+        maxOvers: matchRow.maxOvers,
+        totalRuns: innRow.totalRuns,
+        wickets: innRow.wickets,
+        target: matchRow.target,
+        strikerRole: playersById.get(crease.strikerId)?.role ?? 'batter',
+        strikerBallsFaced,
+        isFreeHit: isNextBallFreeHit(parsedInnDeliveries),
+      });
+
+      const oversBowledByBowler = computeCompletedOversByBowler(
+        parsedInnDeliveries,
+      );
+
       const nextSeq = matchRow.lastSeq + 1;
       const applied = applyDelivery(
         {
@@ -782,6 +817,7 @@ export class PostgresMatchRepository implements MatchRepository {
             .map((p) => p.id),
           bowlingRotation: getBowlingRotation(bowlingPlayers),
           dismissedIds: crease.dismissedIds,
+          oversBowledByBowler,
         },
         nextSeq,
         outcome,

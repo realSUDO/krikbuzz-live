@@ -25,7 +25,7 @@ import {
 
 const AUTH_TOKEN_KEY = "krikbuzz_auth_token";
 const DEFAULT_MATCH_ID = "demo";
-const INTERVAL_OPTIONS = [500, 1000, 2000, 2500, 3000];
+const INTERVAL_OPTIONS = [500, 1000, 2000, 2500, 2999, 3000];
 
 const IDLE_TIMEOUT_LABELS: Record<number, string> = {
   60_000: "1 min",
@@ -87,7 +87,7 @@ export function AdminDashboard() {
   const [status, setStatus] = useState<AdminMatchStatusResponse | null>(null);
   const [matchDetail, setMatchDetail] = useState<MatchDetailResponse | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
-  const [intervalMs, setIntervalMs] = useState<number>(2500);
+  const [intervalMs, setIntervalMs] = useState<number>(2999);
   const [autoIdleStopMs, setAutoIdleStopMs] = useState<number>(1_200_000);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);

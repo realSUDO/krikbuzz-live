@@ -167,7 +167,7 @@ export async function seedDemoMatch(): Promise<void> {
         matchId: DEMO_MATCH_ID,
         mode: initialMode,
         isRunning: false,
-        intervalMs: 2500,
+        intervalMs: 2999,
       })
       .onConflictDoNothing({ target: simulationControls.matchId });
   });

@@ -11,7 +11,7 @@ import type {
 export const DEFAULT_LEASE_TTL_MS = 15_000;
 export const DEFAULT_LEASE_RENEW_MS = 5_000;
 export const DEFAULT_AUTO_IDLE_STOP_MS = 20 * 60 * 1000; // 20 minutes
-export const DEFAULT_INTERVAL_MS = 2_500;
+export const DEFAULT_INTERVAL_MS = 2_999;
 
 export class LeaseConflictError extends Error {
   constructor(matchId: string) {
@@ -59,6 +59,7 @@ export class SimulationManager {
   private readonly autoIdleStopMs: number;
   private readonly autoResetDelayMs: number;
   private readonly outcomeGenerator: () => DeliveryOutcome;
+  private readonly hasCustomOutcomeGenerator: boolean;
   private readonly onDeliveryCommitted?: (matchId: string, seq: number) => void;
   private readonly onBallCommitted?: (delivery: QueuedCommentaryDelivery) => void;
   private readonly onOverCompleted?: (
@@ -85,6 +86,7 @@ export class SimulationManager {
     this.autoIdleStopMs = options.autoIdleStopMs ?? DEFAULT_AUTO_IDLE_STOP_MS;
     this.autoResetDelayMs = Math.max(0, options.autoResetDelayMs ?? 0);
     this.outcomeGenerator = options.outcomeGenerator ?? generateDeliveryOutcome;
+    this.hasCustomOutcomeGenerator = Boolean(options.outcomeGenerator);
     this.onDeliveryCommitted = options.onDeliveryCommitted;
     this.onBallCommitted = options.onBallCommitted;
     this.onOverCompleted = options.onOverCompleted;
@@ -411,12 +413,18 @@ export class SimulationManager {
     if (loop) loop.tickInFlight = true;
 
     try {
-      const outcome = this.outcomeGenerator();
-      const committed = await this.repo.commitNextDelivery(
-        matchId,
-        this.ownerId,
-        outcome,
-      );
+      const committed =
+        !this.hasCustomOutcomeGenerator && this.repo.commitNextDeliveryWithContext
+          ? await this.repo.commitNextDeliveryWithContext(
+              matchId,
+              this.ownerId,
+              (context) => generateDeliveryOutcome(Math.random, context),
+            )
+          : await this.repo.commitNextDelivery(
+              matchId,
+              this.ownerId,
+              this.outcomeGenerator(),
+            );
 
       if (!committed) {
         // Match completed or lease no longer held — release lease so DB never stays falsely `isRunning: true`
