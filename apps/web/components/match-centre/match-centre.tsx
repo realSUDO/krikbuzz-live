@@ -576,6 +576,9 @@ export function MatchCentre() {
     setMobileShowLiveDetail(true);
     setLogoTriggerKey((k) => k + 1);
     setLiveAnnouncement(`Opened match centre for ${label}.`);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   // In-place live match switcher used inside Chat / Ask AI when >1 match is live
@@ -759,8 +762,18 @@ export function MatchCentre() {
   // Hide full hero on Feed and Leaderboard desktop tabs so rankings sit above the fold (P2-06)
   // Mobile uses the pinned expandable YouTube-Live player card (MobileScoreStrip) across all tabs
   const showDesktopHero = desktopTab === "match";
+  const recentResultCards = useMemo(
+    () =>
+      matchCards.filter(
+        (m) => m.id !== activeMatchId && m.status === "result"
+      ),
+    [matchCards, activeMatchId]
+  );
   const upcomingMatchCards = useMemo(
-    () => matchCards.filter((m) => m.id !== activeMatchId),
+    () =>
+      matchCards.filter(
+        (m) => m.id !== activeMatchId && m.status === "upcoming"
+      ),
     [matchCards, activeMatchId]
   );
 
@@ -827,6 +840,23 @@ export function MatchCentre() {
               activeMatchId={activeMatchId}
               onSelectMatch={handleSelectMatch}
             />
+          )}
+
+          {/* Quick return bar when viewing a completed/archived match */}
+          {activeMatchId !== DEFAULT_MATCH_ID && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-live-border bg-live-soft px-3.5 py-2.5 text-xs">
+              <span className="truncate font-semibold text-foreground">
+                Viewing match result
+                {liveMatchMeta ? ` · ${liveMatchMeta.teamA.code} vs ${liveMatchMeta.teamB.code}` : ""}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleSelectMatch(DEFAULT_MATCH_ID)}
+                className="shrink-0 rounded-full bg-live px-3 py-1 font-mono text-[11px] font-bold text-white transition-opacity hover:opacity-90"
+              >
+                ← Back to Live
+              </button>
+            </div>
           )}
 
           {/* Match Header & Bigger Scoreboard (desktop Live Match + mobile Live tab) */}
@@ -1176,6 +1206,82 @@ export function MatchCentre() {
                   onRetry={handleReconnect}
                 />
 
+                {recentResultCards.length > 0 && (
+                  <section aria-label="Recent results" className="space-y-3 border-t border-border pt-4">
+                    <div className="flex items-center justify-between px-0.5">
+                      <h2 className="inline-flex items-center gap-2 text-[15px] font-bold tracking-[-0.02em] text-foreground">
+                        <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-live" />
+                        Recent Results
+                      </h2>
+                      <span className="font-mono text-[10px] font-semibold text-foreground-subtle tabular-nums">
+                        {recentResultCards.length} completed
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {recentResultCards.map((m, idx) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => handleSelectMatch(m.id)}
+                          className={cn(
+                            "flex w-full items-stretch overflow-hidden rounded-2xl border text-left transition-transform active:scale-[0.99]",
+                            idx % 2 === 0
+                              ? "border-pastel-sky-border bg-pastel-sky"
+                              : "border-pastel-periwinkle-border bg-pastel-periwinkle"
+                          )}
+                        >
+                          <div className="relative w-[96px] shrink-0 bg-surface-elevated">
+                            <Image
+                              src={getMatchThumbnailSrc(m.venue)}
+                              alt={m.venue ? `${m.venue} stadium` : `${m.team1.name} vs ${m.team2.name}`}
+                              fill
+                              sizes="96px"
+                              className="object-cover"
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 bg-gradient-to-r from-black/15 to-transparent"
+                            />
+                          </div>
+
+                          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-3.5 py-2.5">
+                            <div className="flex items-center justify-between gap-2 text-[10px]">
+                              <span className="truncate font-semibold uppercase tracking-wide text-foreground-subtle">
+                                {m.format}
+                              </span>
+                              <span className="shrink-0 rounded-full bg-live-soft px-2 py-0.5 font-mono text-[9.5px] font-bold uppercase text-live">
+                                Result
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                              <TeamFlag code={m.team1.code} name={m.team1.name} size="xs" />
+                              <span>{m.team1.code}</span>
+                              <span className="font-normal text-foreground-subtle">vs</span>
+                              <span>{m.team2.code}</span>
+                              <TeamFlag code={m.team2.code} name={m.team2.name} size="xs" />
+                              {(m.team2Score || m.team1Score) && (
+                                <span className="ml-auto font-mono text-[11px] font-bold text-foreground-muted tabular-nums">
+                                  {m.team2Score ?? m.team1Score}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="truncate text-[11.5px] font-semibold text-live">
+                                {m.statusLine}
+                              </p>
+                              <span className="shrink-0 text-[11px] font-semibold text-lime">
+                                View →
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 {upcomingMatchCards.length > 0 && (
                   <section aria-label="Upcoming matches" className="space-y-3 border-t border-border pt-4">
                     <div className="flex items-center justify-between px-0.5">
@@ -1218,7 +1324,7 @@ export function MatchCentre() {
                                 {m.format}
                               </span>
                               <span className="shrink-0 font-mono text-[10px] font-semibold uppercase text-foreground-subtle">
-                                {m.status === "upcoming" ? "Up next" : m.status}
+                                Up next
                               </span>
                             </div>
 
