@@ -99,6 +99,9 @@ function sanitizePublicDetail(
       lastSeq: Math.max(detail.match.lastSeq, lastSeq),
       target: detail.match.target,
       resultSummary: detail.match.resultSummary,
+      series: detail.match.series ?? null,
+      venue: detail.match.venue ?? null,
+      tossSummary: detail.match.tossSummary ?? null,
       score: detail.match.score
         ? {
             runs: detail.match.score.runs,
