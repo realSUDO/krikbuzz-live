@@ -230,6 +230,8 @@ function SendButtonWithRing({
       <motion.button
         type="submit"
         disabled={disabled}
+        onPointerDown={(e) => e.preventDefault()}
+        onMouseDown={(e) => e.preventDefault()}
         whileTap={!disabled ? { scale: 0.88 } : undefined}
         transition={SPRING_POP}
         aria-label={
@@ -295,6 +297,7 @@ export function FanChat({
   liveMatches = [],
   activeMatchId,
   onSelectMatch,
+  onComposerFocusChange,
 }: {
   messages: ChatMessage[];
   onSendMessage: (text: string) => SendChatResult | Promise<SendChatResult>;
@@ -310,6 +313,7 @@ export function FanChat({
   liveMatches?: ChatMatchOption[];
   activeMatchId?: string;
   onSelectMatch?: (matchId: string) => void;
+  onComposerFocusChange?: (focused: boolean) => void;
 }) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<PendingChatMessage[]>([]);
@@ -330,6 +334,7 @@ export function FanChat({
   const serverCooldownRef = useRef<{ startMs: number; endMs: number } | null>(null);
   const rafRef = useRef<number | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const didInitScrollRef = useRef<string | null>(null);
   const prevMsgCountRef = useRef(0);
   const tempCounterRef = useRef(0);
@@ -588,6 +593,7 @@ export function FanChat({
       playSound("chat_send");
       await onSendMessage(text);
       setDraft("");
+      inputRef.current?.focus({ preventScroll: true });
       return;
     }
 
@@ -611,6 +617,7 @@ export function FanChat({
 
     setPending((prev) => [...prev, optimistic]);
     setDraft("");
+    inputRef.current?.focus({ preventScroll: true });
 
     const result = await onSendMessage(text);
     const failed =
@@ -875,14 +882,17 @@ export function FanChat({
             <form onSubmit={(e) => void handleSubmit(e)}>
               <div className="flex items-center gap-1.5 rounded-full border border-foreground/[0.12] bg-surface-sunken py-0.5 pl-3.5 pr-1 focus-within:border-lime">
                 <input
+                  ref={inputRef}
                   type="text"
                   value={draft}
                   onFocus={(e) => {
+                    onComposerFocusChange?.(true);
                     const el = e.currentTarget;
                     window.setTimeout(() => {
                       el.scrollIntoView({ block: "nearest", behavior: "smooth" });
                     }, 120);
                   }}
+                  onBlur={() => onComposerFocusChange?.(false)}
                   onChange={(e) => {
                     setDraft(e.target.value);
                     if (feedback) setFeedback(null);

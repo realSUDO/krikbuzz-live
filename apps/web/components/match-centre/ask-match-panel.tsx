@@ -177,6 +177,7 @@ export function AskMatchPanel({
   askError: controlledError,
   onSubmitQuestion,
   onClearHistory,
+  onComposerFocusChange,
 }: {
   quickPrompts: string[];
   lastSeq: number;
@@ -197,6 +198,7 @@ export function AskMatchPanel({
   askError?: AskThreadError | null;
   onSubmitQuestion?: (question: string) => void | Promise<void>;
   onClearHistory?: () => void;
+  onComposerFocusChange?: (focused: boolean) => void;
 }) {
   const [question, setQuestion] = useState("");
   const [localPendingByMatch, setLocalPendingByMatch] = useState<
@@ -209,6 +211,7 @@ export function AskMatchPanel({
     Record<string, MockAskItem[]>
   >({});
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const didInitScrollRef = useRef<string | null>(null);
   const prevTurnCountRef = useRef(0);
 
@@ -272,6 +275,7 @@ export function AskMatchPanel({
     if (!trimmed || isOffline || !currentUser || isLoading) return;
 
     setQuestion("");
+    inputRef.current?.focus({ preventScroll: true });
     if (isControlled && onSubmitQuestion) {
       await onSubmitQuestion(trimmed);
       return;
@@ -578,22 +582,26 @@ export function AskMatchPanel({
               <form onSubmit={handleFormSubmit}>
                 <div className="flex items-center gap-1.5 rounded-full border border-foreground/[0.12] bg-surface/80 py-1 pl-3.5 pr-1 focus-within:border-lime">
                   <input
+                    ref={inputRef}
                     type="text"
                     value={question}
                     onFocus={(e) => {
+                      onComposerFocusChange?.(true);
                       const el = e.currentTarget;
                       window.setTimeout(() => {
                         el.scrollIntoView({ block: "nearest", behavior: "smooth" });
                       }, 120);
                     }}
+                    onBlur={() => onComposerFocusChange?.(false)}
                     onChange={(e) => setQuestion(e.target.value)}
-                    placeholder="Ask about the match…"
+                    placeholder={isLoading ? "Thinking…" : "Ask about the match…"}
                     aria-label="Ask a question about the match"
-                    disabled={isLoading}
-                    className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-foreground-subtle outline-none disabled:opacity-50"
+                    className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-foreground placeholder:text-foreground-subtle outline-none"
                   />
                   <motion.button
                     type="submit"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onMouseDown={(e) => e.preventDefault()}
                     whileTap={!isLoading && question.trim() ? { scale: 0.9 } : undefined}
                     transition={SPRING_POP}
                     disabled={isLoading || !question.trim()}

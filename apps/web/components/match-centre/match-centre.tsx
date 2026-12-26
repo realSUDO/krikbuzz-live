@@ -191,19 +191,35 @@ export function MatchCentre() {
   >({});
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const [logoTriggerKey, setLogoTriggerKey] = useState(1);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
+  const [viewportKbOpen, setViewportKbOpen] = useState(false);
   const [mobileViewportHeight, setMobileViewportHeight] = useState<number | null>(null);
+  const baseViewportHeightRef = useRef<number>(0);
 
   // Track visualViewport height & soft keyboard state for iOS + Android PWA Chat/Ask pinning
+  // (Handles both Android interactiveWidget=resizes-content where window.innerHeight shrinks
+  //  and iOS Safari where only visualViewport.height shrinks.)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const vv = window.visualViewport;
     if (!vv) return;
 
+    baseViewportHeightRef.current = Math.max(window.innerHeight, vv.height);
+
     const update = () => {
       const isMobile = !window.matchMedia("(min-width: 1024px)").matches;
-      const isKb = isMobile && window.innerHeight - vv.height > 120;
-      setKeyboardOpen(isKb);
+      if (!isMobile) {
+        setViewportKbOpen(false);
+        setMobileViewportHeight(null);
+        return;
+      }
+      if (vv.height > baseViewportHeightRef.current) {
+        baseViewportHeightRef.current = vv.height;
+      }
+      const shrinkFromBase = baseViewportHeightRef.current - vv.height;
+      const shrinkFromInner = window.innerHeight - vv.height;
+      const isKb = shrinkFromBase > 140 || shrinkFromInner > 120;
+      setViewportKbOpen(isKb);
       setMobileViewportHeight(isKb ? Math.round(vv.height) : null);
     };
 
@@ -215,6 +231,8 @@ export function MatchCentre() {
       vv.removeEventListener("scroll", update);
     };
   }, []);
+
+  const keyboardOpen = viewportKbOpen || composerFocused;
 
   const liveMatch = useLiveMatch(
     activeMatchId,
@@ -628,6 +646,7 @@ export function MatchCentre() {
     setMobileTab(next);
     setMobileShowLiveDetail(next === "feed");
     setMobileScorecardExpanded(false);
+    setComposerFocused(false);
     if (next === "feed") {
       setLogoTriggerKey((k) => k + 1);
     }
@@ -1454,6 +1473,7 @@ export function MatchCentre() {
                 liveMatches={liveMatchOptions}
                 activeMatchId={activeMatchId}
                 onSelectMatch={handleSwitchLiveMatchInPlace}
+                onComposerFocusChange={setComposerFocused}
               />
             )}
 
@@ -1477,6 +1497,7 @@ export function MatchCentre() {
                 askError={askErrorByMatch[activeMatchId] ?? null}
                 onSubmitQuestion={handleAskSubmit}
                 onClearHistory={handleClearAskHistory}
+                onComposerFocusChange={setComposerFocused}
               />
             )}
           </div>

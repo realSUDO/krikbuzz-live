@@ -642,6 +642,8 @@ export function MobileTabBar({
     };
   }, []);
 
+  if (forceHidden) return null;
+
   return (
     <div
       className={cn(
