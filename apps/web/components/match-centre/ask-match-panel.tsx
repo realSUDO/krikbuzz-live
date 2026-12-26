@@ -166,18 +166,14 @@ export function AskMatchPanel({
   }
 
   const headerStrip = (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-foreground/[0.08] px-3.5 py-2">
-      <div className="flex items-center gap-2">
-        <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-boundary" />
-        <h2 className="inline-flex items-center gap-1.5 text-base font-semibold leading-snug tracking-[-0.015em] text-foreground">
-          <IconSparkles size={14} className="text-boundary" />
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
+      <div>
+        <h2 className="text-[15px] font-bold leading-tight tracking-[-0.015em] text-foreground">
           Ask AI
         </h2>
-        {!showMatchPicker && matchLabel && (
-          <span className="text-xs font-medium text-foreground-subtle">
-            {matchLabel}
-          </span>
-        )}
+        <p className="text-[11px] text-foreground-muted">
+          Live facts for {matchLabel ?? "this match"}
+        </p>
       </div>
 
       {showMatchPicker && (
@@ -230,17 +226,17 @@ export function AskMatchPanel({
           <div
             aria-live="polite"
             className={cn(
-              "kb-scroll flex flex-col gap-3 overflow-y-auto px-3.5 py-3",
-              embedded ? "h-[300px]" : "h-[380px]"
+              "kb-scroll flex flex-col gap-3 overflow-y-auto overscroll-contain px-3.5 py-3",
+              embedded ? "h-[320px]" : "min-h-[180px] max-h-[54dvh]"
             )}
           >
-            {/* Empty state — compact quick-prompt chips only when thread is empty */}
+            {/* Empty state: crisp 2-column tappable prompt cards */}
             {!isLoading && history.length === 0 && !askError && (
-              <div className="mt-auto space-y-2.5 py-2">
-                <p className="text-xs text-foreground-muted">
-                  Ask anything about {matchLabel ?? "this match"}:
+              <div className="space-y-2.5 py-1">
+                <p className="text-[11.5px] font-medium text-foreground-muted">
+                  Try asking:
                 </p>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {quickPrompts.map((prompt) => (
                     <button
                       key={prompt}
@@ -253,20 +249,26 @@ export function AskMatchPanel({
                         }
                         void submitQuestion(prompt);
                       }}
-                      className="rounded-full border border-foreground/[0.12] bg-foreground/[0.04] px-3 py-1.5 text-left text-[11px] font-medium text-foreground transition-colors hover:border-lime-border hover:bg-lime-soft/50 disabled:opacity-45"
+                      className="group flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-sunken px-3 py-2.5 text-left text-[12px] font-medium text-foreground transition-colors hover:border-border-strong hover:bg-surface-elevated disabled:opacity-45"
                     >
-                      {prompt}
+                      <span className="line-clamp-2">{prompt}</span>
+                      <span
+                        aria-hidden="true"
+                        className="shrink-0 text-xs text-foreground-subtle transition-transform duration-150 group-hover:translate-x-0.5"
+                      >
+                        →
+                      </span>
                     </button>
                   ))}
                 </div>
               </div>
             )}
 
-            {/* Chat bubbles — user right, AI left */}
+            {/* Chat bubbles: user right, grounded AI card left */}
             {history.map((item) => (
-              <div key={item.id} className="space-y-2">
+              <div key={item.id} className="space-y-2.5">
                 <div className="flex justify-end">
-                  <p className="max-w-[82%] rounded-2xl rounded-br-sm bg-lime px-3 py-2 text-[13px] leading-snug text-lime-foreground">
+                  <p className="max-w-[82%] rounded-2xl rounded-br-sm bg-lime px-3.5 py-2 text-[13px] font-medium leading-snug text-lime-foreground">
                     {item.question}
                   </p>
                 </div>
@@ -275,24 +277,24 @@ export function AskMatchPanel({
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full",
+                      "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
                       item.refused
                         ? "bg-six-soft text-stale"
                         : "bg-boundary-soft text-boundary"
                     )}
                   >
                     {item.refused ? (
-                      <IconShieldAlert size={11} />
+                      <IconShieldAlert size={12} />
                     ) : (
-                      <IconSparkles size={11} />
+                      <IconSparkles size={12} />
                     )}
                   </span>
                   <p
                     className={cn(
-                      "max-w-[88%] text-[13px] leading-relaxed",
+                      "max-w-[88%] rounded-2xl rounded-tl-sm border px-3.5 py-2.5 text-[13px] leading-relaxed",
                       item.refused
-                        ? "rounded-xl bg-six-soft px-3 py-2 text-foreground"
-                        : "text-foreground"
+                        ? "border-six-border bg-six-soft text-foreground"
+                        : "border-border bg-surface-sunken text-foreground"
                     )}
                   >
                     {item.answer}
@@ -302,9 +304,19 @@ export function AskMatchPanel({
             ))}
 
             {isLoading && (
-              <div className="flex items-center gap-2 text-xs text-foreground-muted">
-                <IconSparkles size={13} className="animate-pulse text-boundary" />
-                <span>Checking live stats…</span>
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-boundary-soft text-boundary"
+                >
+                  <IconSparkles size={12} className="animate-pulse" />
+                </span>
+                <div className="inline-flex items-center gap-1 rounded-2xl rounded-tl-sm border border-border bg-surface-sunken px-3.5 py-3">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-foreground-subtle [animation-delay:-0.2s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-foreground-subtle [animation-delay:-0.1s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-foreground-subtle" />
+                  <span className="sr-only">Checking live stats</span>
+                </div>
               </div>
             )}
 

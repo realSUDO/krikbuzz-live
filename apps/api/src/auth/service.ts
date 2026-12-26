@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { hashPassword, verifyPassword } from 'better-auth/crypto';
 import { and, eq, gt } from 'drizzle-orm';
-import type { AuthResponse, PublicUser, UserRole } from '@krikbuzz/shared';
+import {
+  normalizeAvatarCode,
+  type AuthResponse,
+  type AvatarRef,
+  type PublicUser,
+  type UserRole,
+} from '@krikbuzz/shared';
 import type { db as drizzleDb } from '../db/index.js';
 import { accounts, sessions, users } from '../db/schema/index.js';
 import type { BetterAuthInstance } from './index.js';
@@ -25,10 +31,15 @@ export interface AuthService {
     email: string;
     password: string;
     name: string;
+    image?: AvatarRef;
   }): Promise<AuthResponse>;
   login(input: { email: string; password: string }): Promise<AuthResponse>;
   validateBearerToken(token: string): Promise<PublicUser | null>;
   logout(token: string): Promise<void>;
+  updateProfile?(
+    userId: string,
+    input: { name?: string; image?: AvatarRef },
+  ): Promise<PublicUser | null>;
 }
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -38,12 +49,15 @@ function toPublicUser(row: {
   name: string;
   email: string;
   role: string;
+  image?: string | number | null;
 }): PublicUser {
+  const code = normalizeAvatarCode(row.image ?? null);
   return {
     id: row.id,
     name: row.name,
     email: row.email,
     role: row.role === 'admin' ? 'admin' : 'fan',
+    image: code ?? null,
   };
 }
 
@@ -72,9 +86,11 @@ export class BetterAuthService implements AuthService {
     email: string;
     password: string;
     name: string;
+    image?: AvatarRef;
   }): Promise<AuthResponse> {
     const email = input.email.trim().toLowerCase();
     const name = input.name.trim();
+    const normalizedAvatar = normalizeAvatarCode(input.image ?? null) ?? null;
 
     const existing = await this.db
       .select({ id: users.id })
@@ -99,6 +115,7 @@ export class BetterAuthService implements AuthService {
           id: userId,
           name,
           email,
+          image: normalizedAvatar === null ? null : String(normalizedAvatar),
           emailVerified: false,
           role: 'fan',
           createdAt: now,
@@ -133,7 +150,7 @@ export class BetterAuthService implements AuthService {
 
     return {
       token,
-      user: { id: userId, name, email, role: 'fan' },
+      user: { id: userId, name, email, role: 'fan', image: normalizedAvatar },
     };
   }
 
@@ -207,6 +224,7 @@ export class BetterAuthService implements AuthService {
         name: users.name,
         email: users.email,
         role: users.role,
+        image: users.image,
       })
       .from(sessions)
       .innerJoin(users, eq(sessions.userId, users.id))
@@ -221,6 +239,40 @@ export class BetterAuthService implements AuthService {
     const trimmed = token.trim();
     if (!trimmed) return;
     await this.db.delete(sessions).where(eq(sessions.token, trimmed));
+  }
+
+  async updateProfile(
+    userId: string,
+    input: { name?: string; image?: AvatarRef },
+  ): Promise<PublicUser | null> {
+    const patch: {
+      name?: string;
+      image?: string | null;
+      updatedAt: Date;
+    } = {
+      updatedAt: new Date(),
+    };
+    if (input.name !== undefined) {
+      patch.name = input.name.trim();
+    }
+    if (input.image !== undefined) {
+      const code = normalizeAvatarCode(input.image);
+      patch.image = code === null || code === undefined ? null : String(code);
+    }
+
+    const [updated] = await this.db
+      .update(users)
+      .set(patch)
+      .where(eq(users.id, userId))
+      .returning({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        image: users.image,
+      });
+
+    return updated ? toPublicUser(updated) : null;
   }
 }
 

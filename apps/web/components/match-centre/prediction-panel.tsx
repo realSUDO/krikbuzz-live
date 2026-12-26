@@ -27,11 +27,31 @@ import {
 } from "@/lib/prediction-helpers";
 import { cn } from "@/lib/utils";
 
-const BUCKETS: Array<{ value: PredictionBucket; label: string; hint: string }> = [
+const BUCKETS: Array<{
+  value: PredictionBucket;
+  label: string;
+  hint: string;
+}> = [
   { value: "0-5", label: "0–5", hint: "Tight" },
-  { value: "6-10", label: "6–10", hint: "Par" },
+  { value: "6-10", label: "6–10", hint: "Steady" },
   { value: "11+", label: "11+", hint: "Big" },
 ];
+
+const BUCKET_INDEX: Record<PredictionBucket, number> = {
+  "0-5": 0,
+  "6-10": 1,
+  "11+": 2,
+};
+
+function getPotentialPoints(
+  selected: PredictionBucket,
+  candidate: PredictionBucket
+): 0 | 3 | 10 {
+  const diff = Math.abs(BUCKET_INDEX[selected] - BUCKET_INDEX[candidate]);
+  if (diff === 0) return 10;
+  if (diff === 1) return 3;
+  return 0;
+}
 
 function getBucketRangeBounds(bucket: PredictionBucket): [number, number] {
   if (bucket === "0-5") return [0, 5];
@@ -60,16 +80,16 @@ function getHeaderStatusText({
   if (effectiveStatus === "settled") return "Settled";
   if (!timing) return "Open";
   if (timing.ballsToLock === 0 && windowInfo.over === 1) {
-    return "Locks on 1st ball";
+    return "Open";
   }
   if (timing.ballsToLock === 0) {
-    return `${timing.currentOversDisplay} ov · next ball locks`;
+    return "Next ball locks";
   }
   if (timing.ballsToLock === 1) {
-    return `${timing.currentOversDisplay} ov · 1 ball left`;
+    return "1 ball left";
   }
   if (timing.ballsToLock !== null) {
-    return `${timing.currentOversDisplay} ov · ${timing.ballsToLock} balls left`;
+    return `${timing.ballsToLock}b left`;
   }
   return timing.lockCountdownLabel;
 }
@@ -141,6 +161,10 @@ export function PredictionPanel({
     effectiveStatus === "open";
 
   const canSubmit = canSelectBucket && Boolean(currentUser);
+  const activeReferenceBucket =
+    effectiveStatus === "submitted" && submittedBucket
+      ? submittedBucket
+      : selectedBucket;
   const selectedLabel = formatBucketLabel(selectedBucket);
 
   const headerStatus = getHeaderStatusText({
@@ -150,9 +174,21 @@ export function PredictionPanel({
     matchStatus,
   });
 
+  const lockProgressPct =
+    timing && timing.ballsToLock !== null
+      ? Math.max(8, Math.min(100, Math.round(((6 - timing.ballsToLock) / 6) * 100)))
+      : 0;
+  const isUrgent =
+    effectiveStatus === "open" &&
+    timing?.ballsToLock !== null &&
+    timing?.ballsToLock !== undefined &&
+    timing.ballsToLock <= 1 &&
+    windowInfo !== null &&
+    windowInfo.over > 1;
+
   const emptyCopy =
     matchStatus === "completed"
-      ? "Match finished. Check final standings on the leaderboard."
+      ? "Match finished. Check final standings below."
       : matchStatus === "innings_break"
         ? "Innings break. Over 1 opens when the chase begins."
         : matchStatus === "live"
@@ -165,45 +201,63 @@ export function PredictionPanel({
 
   return (
     <Card tone="peach" className="overflow-hidden">
-      {/* Single clean header row: target over on left, live lock countdown on right */}
+      {/* Clean editorial header: pure typography + lock countdown pill */}
       <div
         className={cn(
-          "flex items-center justify-between gap-2 border-b border-hairline",
-          compact ? "px-3.5 py-2.5" : "px-4 py-3"
+          "flex items-center justify-between gap-3",
+          compact ? "px-4 py-3" : "px-4 py-3.5"
         )}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <span aria-hidden="true" className="h-3.5 w-1 shrink-0 rounded-full bg-secondary" />
-          <div className="flex min-w-0 items-baseline gap-1.5">
-            <h2 className="truncate text-base font-semibold leading-snug tracking-[-0.015em] text-foreground">
-              {windowInfo ? `Predict Over ${windowInfo.over}` : "Over Predictions"}
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2">
+            <h2 className="truncate font-display text-[22px] font-bold leading-none tracking-[0.005em] text-foreground">
+              {windowInfo ? `Over ${windowInfo.over}` : "Predictions"}
             </h2>
-            {windowInfo && (
-              <span className="shrink-0 text-xs font-medium text-foreground-subtle">
-                Inn {windowInfo.innings}
-              </span>
-            )}
+            <span className="truncate text-[12px] font-medium text-foreground-muted">
+              {windowInfo
+                ? windowInfo.innings === 2
+                  ? "Chase runs"
+                  : "Runs in over"
+                : "Next over"}
+            </span>
           </div>
         </div>
 
         <span
           className={cn(
-            "shrink-0 text-[11.5px] font-semibold tabular-nums",
+            "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums",
             effectiveStatus === "open"
-              ? "text-lime"
+              ? isUrgent
+                ? "bg-stale-soft text-stale"
+                : "bg-lime-soft text-lime"
               : effectiveStatus === "submitted"
-                ? "text-live"
+                ? "bg-live-soft text-live"
                 : effectiveStatus === "locked"
-                  ? "text-stale"
-                  : "text-foreground-subtle"
+                  ? "bg-stale-soft text-stale"
+                  : "bg-surface-elevated text-foreground-subtle"
           )}
         >
           {headerStatus}
         </span>
       </div>
 
+      {/* Subtle lock countdown rail */}
+      {effectiveStatus === "open" && timing && timing.ballsToLock !== null ? (
+        <div className="h-[2px] w-full bg-surface-elevated">
+          <div
+            className={cn(
+              "h-full transition-[width] duration-300",
+              isUrgent ? "bg-stale" : "bg-lime"
+            )}
+            style={{ width: `${lockProgressPct}%` }}
+          />
+        </div>
+      ) : (
+        <div className="h-px w-full bg-hairline" />
+      )}
+
       {/* Main body */}
-      <div className={cn("space-y-3", compact ? "p-3.5" : "p-4")}>
+      <div className={cn("space-y-3", compact ? "p-4" : "p-4")}>
         {viewState === "loading" && <ListSkeleton rows={2} />}
         {viewState === "error" && (
           <SectionError title="Predictions unavailable" onRetry={onRetry} />
@@ -217,60 +271,81 @@ export function PredictionPanel({
 
         {viewState === "ready" && windowInfo && effectiveStatus && (
           <>
-            {/* Bucket selector — flat hairline buttons, >=52px tap targets */}
-            <div
-              role="group"
-              aria-label={`Select run bucket for over ${windowInfo.over}`}
-              className="grid grid-cols-3 gap-2"
-            >
-              {BUCKETS.map((bucket) => {
-                const active =
-                  effectiveStatus === "submitted"
-                    ? submittedBucket === bucket.value
-                    : selectedBucket === bucket.value;
-                return (
-                  <button
-                    key={bucket.value}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={!canSelectBucket}
-                    onClick={() => onSelectBucket(bucket.value)}
-                    className={cn(
-                      "flex min-h-[54px] flex-col items-center justify-center rounded-xl border px-2 py-2 transition-colors tabular-nums",
-                      "disabled:cursor-not-allowed disabled:opacity-45",
-                      active
-                        ? "border-lime bg-lime text-lime-foreground"
-                        : "border-foreground/[0.12] bg-foreground/[0.025] text-foreground hover:border-foreground/25 hover:bg-foreground/[0.05]"
-                    )}
-                  >
-                    <span className="font-mono text-[15px] font-bold leading-none">
-                      {bucket.label}
-                    </span>
-                    <span
-                      className={cn(
-                        "mt-1 text-[10px] font-medium leading-none",
-                        active
-                          ? "text-lime-foreground/80"
-                          : "text-foreground-subtle"
-                      )}
-                    >
-                      {bucket.hint}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {/* Interactive range selector with dynamic payout matrix right below each bucket */}
+            <div className="space-y-2">
+              <div
+                role="group"
+                aria-label={`Select run bucket for over ${windowInfo.over}`}
+                className="grid grid-cols-3 gap-2"
+              >
+                {BUCKETS.map((bucket) => {
+                  const active =
+                    effectiveStatus === "submitted"
+                      ? submittedBucket === bucket.value
+                      : selectedBucket === bucket.value;
+                  const payout = getPotentialPoints(
+                    activeReferenceBucket,
+                    bucket.value
+                  );
 
-            {/* Single-line plain-English scoring legend */}
-            <p className="text-center text-[11px] font-medium text-foreground-subtle tabular-nums">
-              Exact: +10 pts · Next bucket: +3 pts · Miss: 0 pts
-            </p>
+                  return (
+                    <div key={bucket.value} className="flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        disabled={!canSelectBucket}
+                        onClick={() => onSelectBucket(bucket.value)}
+                        className={cn(
+                          "flex min-h-[68px] flex-col items-center justify-center rounded-xl border px-2 py-2.5 transition-colors duration-150 tabular-nums",
+                          "disabled:cursor-not-allowed disabled:opacity-50",
+                          active
+                            ? "border-lime bg-lime text-lime-foreground shadow-sm"
+                            : "border-foreground/[0.1] bg-surface/80 text-foreground hover:border-border-strong hover:bg-surface"
+                        )}
+                      >
+                        <span className="font-display text-[24px] font-bold leading-none">
+                          {bucket.label}
+                        </span>
+                        <span
+                          className={cn(
+                            "mt-1 text-[10.5px] font-medium leading-none",
+                            active
+                              ? "text-lime-foreground/85"
+                              : "text-foreground-subtle"
+                          )}
+                        >
+                          {bucket.hint}
+                        </span>
+                      </button>
+
+                      {/* Dynamic payout readout tied directly to selected pick */}
+                      <span
+                        className={cn(
+                          "text-center font-mono text-[11px] font-semibold tabular-nums",
+                          payout === 10
+                            ? "text-live"
+                            : payout === 3
+                              ? "text-boundary"
+                              : "text-foreground-subtle"
+                        )}
+                      >
+                        {payout > 0 ? `+${payout} pts` : "0 pts"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <p className="text-center text-[11px] text-foreground-subtle tabular-nums">
+                Exact: +10 pts · Next bucket: +3 pts · Miss: 0 pts
+              </p>
+            </div>
 
             {/* Real inline submission error */}
             {submitError && (
               <p
                 role="alert"
-                className="rounded-lg border border-wicket-border bg-wicket-soft px-3 py-2 text-xs text-wicket"
+                className="rounded-xl border border-wicket-border bg-wicket-soft px-3 py-2 text-xs text-wicket"
               >
                 {submitError}
               </p>
@@ -278,15 +353,15 @@ export function PredictionPanel({
 
             {/* Action / status row */}
             {isOffline ? (
-              <div className="flex items-center justify-center gap-1.5 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-foreground-muted">
+              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-surface-sunken px-3 py-2.5 text-xs text-foreground-muted">
                 <IconWifiOff size={13} className="shrink-0 text-offline" />
                 <span>Paused while offline</span>
               </div>
             ) : !currentUser && effectiveStatus === "open" ? (
               <Button
                 variant="primary"
-                size="md"
-                className="w-full rounded-xl"
+                size="lg"
+                className="w-full rounded-xl font-bold"
                 onClick={onRequestSignIn}
               >
                 Sign in to play · {selectedLabel}
@@ -294,35 +369,35 @@ export function PredictionPanel({
             ) : effectiveStatus === "open" ? (
               <Button
                 variant="primary"
-                size="md"
-                className="w-full rounded-xl"
+                size="lg"
+                className="w-full rounded-xl font-bold"
                 disabled={!canSubmit}
                 onClick={() => onSubmit(selectedBucket)}
               >
-                {isSubmitting ? "Locking…" : `Lock ${selectedLabel}`}
+                {isSubmitting ? "Locking…" : `Lock ${selectedLabel} runs`}
               </Button>
             ) : effectiveStatus === "submitted" ? (
               <div
                 role="status"
                 aria-live="polite"
-                className="flex items-center justify-center gap-1.5 rounded-lg bg-live-soft px-3 py-2 text-xs font-medium text-foreground tabular-nums"
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-live-soft px-3 py-2.5 text-xs font-semibold text-foreground tabular-nums"
               >
-                <IconCheckCircle size={13} className="shrink-0 text-live" />
+                <IconCheckCircle size={14} className="shrink-0 text-live" />
                 <span>
                   Locked{" "}
                   <strong className="font-mono text-live">
                     {formatBucketLabel(submittedBucket ?? selectedBucket)}
                   </strong>{" "}
-                  · scores after ball 6
+                  · settles after ball 6
                 </span>
               </div>
             ) : effectiveStatus === "locked" ? (
-              <div className="flex items-center justify-center gap-1.5 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-foreground-muted">
+              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-surface-sunken px-3 py-2.5 text-xs text-foreground-muted">
                 <IconLock size={13} className="shrink-0 text-stale" />
                 <span>Over {windowInfo.over} started (locked)</span>
               </div>
             ) : (
-              <div className="flex items-center justify-center gap-1.5 rounded-lg bg-surface-sunken px-3 py-2 text-xs text-foreground-muted">
+              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-surface-sunken px-3 py-2.5 text-xs text-foreground-muted">
                 <IconCheckCircle size={13} className="shrink-0 text-lime" />
                 <span>Over {windowInfo.over} settled</span>
               </div>
@@ -331,70 +406,81 @@ export function PredictionPanel({
         )}
       </div>
 
-      {/* Flat hairline footer rows — live pick, last result, rank/points */}
+      {/* Footer rows: live 6-ball pick progress, last result, standing */}
       {hasFooterRows && (
-        <div className="divide-y divide-foreground/[0.08] border-t border-foreground/[0.08] bg-foreground/[0.02] text-[11px] tabular-nums">
-          {activePick && (
-            <div
-              role="status"
-              aria-live="polite"
-              className={cn(
-                "flex items-center justify-between gap-2",
-                compact ? "px-3.5 py-2" : "px-4 py-2"
-              )}
-            >
-              <span className="text-foreground-muted">
-                <span className="font-semibold text-foreground">
-                  Ov {activePick.over}
-                </span>{" "}
-                · {activePick.runsSoFar} runs ({activePick.legalBallsBowled}/6)
-              </span>
-              <span
-                className={cn(
-                  "font-mono font-bold",
-                  (() => {
-                    const [min, max] = getBucketRangeBounds(activePick.bucket);
-                    if (
-                      activePick.runsSoFar >= min &&
-                      activePick.runsSoFar <= max
-                    ) {
-                      return "text-live";
-                    }
-                    if (activePick.runsSoFar > max) {
-                      return "text-wicket";
-                    }
-                    return "text-foreground-muted";
-                  })()
-                )}
+        <div className="divide-y divide-hairline border-t border-hairline bg-surface-sunken/70 text-[11.5px] tabular-nums">
+          {activePick && (() => {
+            const [min, max] = getBucketRangeBounds(activePick.bucket);
+            const isOnTrack =
+              activePick.runsSoFar >= min && activePick.runsSoFar <= max;
+            const isBusted = activePick.runsSoFar > max;
+            return (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center justify-between gap-2 px-4 py-2.5"
               >
-                Pick {formatBucketLabel(activePick.bucket)}
-              </span>
-            </div>
-          )}
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-foreground">
+                    Ov {activePick.over}
+                  </span>
+                  <span
+                    aria-label={`${activePick.legalBallsBowled} of 6 balls bowled`}
+                    className="flex items-center gap-1"
+                  >
+                    {[1, 2, 3, 4, 5, 6].map((dot) => (
+                      <span
+                        key={dot}
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full",
+                          dot <= activePick.legalBallsBowled
+                            ? isBusted
+                              ? "bg-wicket"
+                              : isOnTrack
+                                ? "bg-live"
+                                : "bg-lime"
+                            : "bg-border-strong"
+                        )}
+                      />
+                    ))}
+                  </span>
+                  <span className="font-mono text-foreground-muted">
+                    {activePick.runsSoFar}r
+                  </span>
+                </div>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 font-mono text-[10.5px] font-bold",
+                    isBusted
+                      ? "bg-wicket-soft text-wicket"
+                      : isOnTrack
+                        ? "bg-live-soft text-live"
+                        : "bg-surface-elevated text-foreground-muted"
+                  )}
+                >
+                  {formatBucketLabel(activePick.bucket)}
+                </span>
+              </div>
+            );
+          })()}
 
           {resolvedSettlement && (
-            <div
-              className={cn(
-                "flex items-center justify-between gap-2",
-                compact ? "px-3.5 py-2" : "px-4 py-2"
-              )}
-            >
+            <div className="flex items-center justify-between gap-2 px-4 py-2.5">
               <span className="truncate text-foreground-muted">
                 <span className="font-semibold text-foreground">
                   Ov {resolvedSettlement.over}
                 </span>{" "}
-                → {resolvedSettlement.actualRuns} runs (
-                {formatBucketLabel(resolvedSettlement.actualBucket)}) · pick{" "}
-                {formatBucketLabel(resolvedSettlement.predictedBucket)}
+                · {resolvedSettlement.actualRuns} runs (pick{" "}
+                {formatBucketLabel(resolvedSettlement.predictedBucket)})
               </span>
               <span
                 className={cn(
-                  "shrink-0 font-mono font-bold",
+                  "shrink-0 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-bold",
                   resolvedSettlement.pointsAwarded === 10
-                    ? "text-live"
+                    ? "bg-live-soft text-live"
                     : resolvedSettlement.pointsAwarded === 3
-                      ? "text-boundary"
-                      : "text-foreground-subtle"
+                      ? "bg-boundary-soft text-boundary"
+                      : "bg-surface-elevated text-foreground-subtle"
                 )}
               >
                 {resolvedSettlement.pointsAwarded > 0
@@ -406,16 +492,11 @@ export function PredictionPanel({
           )}
 
           {currentUser && standing && (
-            <div
-              className={cn(
-                "flex items-center justify-between gap-2",
-                compact ? "px-3.5 py-2" : "px-4 py-2"
-              )}
-            >
+            <div className="flex items-center justify-between gap-2 px-4 py-2.5">
               <span className="text-foreground-muted">
                 {standing.ranked && standing.rank !== null ? (
                   <>
-                    Rank{" "}
+                    Your rank{" "}
                     <strong className="font-mono text-foreground">
                       #{standing.rank}
                     </strong>

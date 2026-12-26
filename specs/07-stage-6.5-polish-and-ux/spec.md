@@ -136,11 +136,10 @@ All 4 open decisions are now **locked**:
 
 1. **`UQ-65-01` — Visual Direction (LOCKED — Dual Theme: Soft Pastel Light + Responsive Dark Mode):**
    - **Light Mode (Daylight Editorial + Whisper-Soft Pastels):** Clean off-white/cool-slate canvas (`#F7F8FA` / `#FFFFFF`) with calm hairline dividers and **muted, low-saturation pastel accents** used sparingly for semantic badges, chips, and soft surface highlights — **never** loud rainbow card-in-card wrapper boxes.
-   - **Dark Mode (User-Toggleable + `prefers-color-scheme`, honoring `brief.md` §9 & `P11`):**
-     - **Phone (`< lg`) — True OLED Green-Black:** Deep near-black canvas (`#050706`), subtle elevated surface (`#0E1311`), hairline rules (`#1E2723`), warm off-white text (`#F2F5F2`), restrained lime accent (`#A3E635` / `#84CC16`), red strictly for wickets (`#F87171`).
-     - **Desktop (`>= lg`) — Softer Charcoal-Forest:** Less-harsh elevated dark canvas (`#101513`), panel surfaces (`#171E1B`), hairline rules (`#28332E`), warm off-white text (`#EDF2EE`) for long multi-hour match sessions without eye strain.
-   - **Theme Toggle:** Sun/Moon/Auto toggle in header, persisted in `localStorage` with a tiny inline init script to avoid theme flash on reload; PWA `manifest.ts` and `<meta name="theme-color">` aligned cleanly (`prefers-color-scheme` light/dark).
-   - **Alignment note:** Dark mode preserves `brief.md` §9 (`Broadcast Meets Editorial`) verbatim while light mode adds an authentic daylight Cricbuzz/ESPNcricinfo option with subtle, eye-safe pastel accents.
+   - **Dark Mode (User-Toggleable + `prefers-color-scheme`, finalized in UI revamp):**
+     - **Unified Blue-Slate Dark Theme (Mobile & Desktop):** Calm slate canvas (`#0F1419`), elevated card surface (`#182028`), raised control surface (`#202A35`), crisp hairlines (`#2B3642`), off-white text (`#F1F5F9`), muted text (`#94A3B8`), calm sky-blue primary accent (`#60A5FA`), emerald live indicator (`#34D399`), and red strictly reserved for wickets/destructive states (`#F87171`).
+   - **Theme Toggle:** Sun/Moon/System toggle in header, persisted in `localStorage` with a tiny inline init script to avoid theme flash on reload; PWA `manifest.ts` and `<meta name="theme-color">` aligned cleanly (`prefers-color-scheme` light/dark).
+   - **Alignment note:** Updated `00-constitution.md` (`P11`) and `product-brief.md` (`DEC-15`) to formally ratify this implemented light + blue-slate dark theme as the baseline.
 2. **`UQ-65-02` — Match Discovery Count (LOCKED — Single Honest Match):** Keep **1 honest real match (`demo`)** in PostgreSQL (no fake `SA vs ENG` / `MI vs RCB` cards) and make **Live Match** the default landing view on **both mobile and desktop**. Discovery/Feed tab only renders real rows from `GET /api/matches`.
 3. **`UQ-65-03` — Real Metadata & Migration `0005` (LOCKED):** Add nullable `series`, `venue`, and `toss_summary` columns to PostgreSQL `matches` table via migration `0005` (seeded with honest values for `demo`), and derive `currentPartnership`, `lastWicket`, and `fallOfWickets` purely from persisted `deliveries` in `match-repository.ts`.
 4. **`UQ-65-04` — Prioritized Bug Ledger (LOCKED):** Execute against the full **P0-01..P0-07, P1-01..P1-10, P2-01..P2-07** ledger below (`P2-01` & `P2-05` updated for the locked dual-theme system).
@@ -257,19 +256,19 @@ Executed deterministically against `apps/api/dist/apps/api/src/domain/cricket.js
   4. Promotes `queue-1` → `demo`, shifts `queue-2` → `queue-1`, and refills `queue-2` excluding active and `queue-1` titles to avoid back-to-back repeats.
 - **Timed wall-clock schedules intentionally deferred** past Stage 7 to avoid unnecessary CPU usage on idle matches and restart-safe cron complexity before evaluation hardening.
 
-### Locked Color Token Blueprint (For Session 5)
+### Ratified Color Token Blueprint (Matches `apps/web/app/globals.css`)
 
-| Token Role | Light Mode (Soft Pastel Editorial) | Dark Mobile (`< lg`, OLED) | Dark Desktop (`>= lg`, Softer) |
-| :--- | :--- | :--- | :--- |
-| Canvas (`--background`) | `#F6F7FA` | `#050706` | `#101513` |
-| Panel (`--surface`) | `#FFFFFF` | `#0E1311` | `#171E1B` |
-| Elevated (`--surface-elevated`) | `#EFF2F7` | `#141B18` | `#1E2723` |
-| Hairline (`--border`) | `#E3E7F0` | `#1F2924` | `#28332E` |
-| Primary Text (`--foreground`) | `#111827` | `#F2F5F2` | `#EDF2EE` |
-| Muted Text (`--foreground-muted`) | `#4B5A6B` | `#9CAFA5` | `#A2B3AA` |
-| Primary Accent (`--accent`) | `#0F4C81` (deep slate-blue) | `#A3E635` (restrained lime) | `#A3E635` (restrained lime) |
-| Wicket (`--wicket`) | `#B91C1C` / soft `#FDECEC` | `#F87171` / soft `#2A1214` | `#F87171` / soft `#30181A` |
-| Four (`--boundary`) | `#3751A0` / soft `#EEF0FB` | `#93C5FD` / soft `#111D2D` | `#93C5FD` / soft `#172436` |
-| Six (`--six`) | `#92620A` / soft `#FDF6E3` | `#FCD34D` / soft `#261F0D` | `#FCD34D` / soft `#2D2512` |
-| Live (`--live`) | `#166534` / soft `#E8F5ED` | `#86EFAC` / soft `#0E2318` | `#86EFAC` / soft `#142B1E` |
-| Peach / Predict (`--secondary`) | `#8C4B36` / soft `#FAF0EB` | `#FDBA74` / soft `#271A11` | `#FDBA74` / soft `#2E2016` |
+| Token Role | Light Mode (Daylight Editorial) | Dark Mode (Unified Blue-Slate) |
+| :--- | :--- | :--- |
+| Canvas (`--background`) | `#FAFBFD` | `#0F1419` |
+| Panel (`--surface`) | `#FFFFFF` | `#182028` |
+| Elevated (`--surface-elevated`) | `#F1F4F9` | `#202A35` |
+| Hairline (`--border`) | `#E3E7F0` | `#2B3642` |
+| Primary Text (`--foreground`) | `#111827` | `#F1F5F9` |
+| Muted Text (`--foreground-muted`) | `#475569` | `#94A3B8` |
+| Primary Accent (`--accent`) | `#0F4C81` (deep slate-blue) | `#60A5FA` (calm sky-blue) |
+| Wicket (`--wicket`) | `#B91C1C` / soft `#FCEEEF` | `#F87171` / soft `rgba(248,113,113,0.15)` |
+| Four (`--boundary`) | `#3751A0` / soft `#F1F2FC` | `#93C5FD` / soft `rgba(147,197,253,0.14)` |
+| Six (`--six`) | `#92620A` / soft `#FBF6E6` | `#FBBF24` / soft `rgba(251,191,36,0.14)` |
+| Live (`--live`) | `#166534` / soft `#ECF7F1` | `#34D399` / soft `rgba(52,211,153,0.14)` |
+| Peach / Predict (`--secondary`) | `#8C4B36` / soft `#FCF1EB` | `#FDBA74` / soft `rgba(253,186,116,0.14)` |

@@ -57,6 +57,57 @@ export function LeaderboardTable({
 
       {viewState === "ready" && sliced.length > 0 && (
         <>
+          {/* Compact Top-3 Podium Strip when at least 3 fans are ranked */}
+          {sliced.length >= 3 && (
+            <div className="grid grid-cols-3 items-end gap-2 border-b border-hairline bg-surface-sunken/70 px-3 pt-4 pb-3">
+              {[sliced[1]!, sliced[0]!, sliced[2]!].map((entry) => {
+                const isFirst = entry.rank === 1;
+                const isSelf = currentUser?.id === entry.userId;
+                return (
+                  <div
+                    key={entry.userId}
+                    className={cn(
+                      "flex flex-col items-center rounded-xl border px-2 py-2.5 text-center",
+                      isFirst
+                        ? "border-six/40 bg-six-soft/60 pb-3"
+                        : "border-border bg-surface"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "mb-1.5 rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-bold leading-none",
+                        isFirst
+                          ? "bg-six-soft text-six"
+                          : entry.rank === 2
+                            ? "bg-surface-elevated text-foreground"
+                            : "bg-secondary-soft text-secondary"
+                      )}
+                    >
+                      #{entry.rank}
+                    </span>
+                    <Avatar
+                      name={entry.name}
+                      src={entry.image}
+                      highlight={isSelf}
+                      className={cn(isFirst ? "h-9 w-9 text-[11px]" : "h-7 w-7 text-[9px]")}
+                    />
+                    <p
+                      className={cn(
+                        "mt-1.5 max-w-full truncate text-[11.5px] font-semibold",
+                        isSelf ? "text-lime" : "text-foreground"
+                      )}
+                    >
+                      {entry.name}
+                    </p>
+                    <p className="font-mono text-[12px] font-bold text-foreground tabular-nums">
+                      {entry.points} <span className="text-[10px] font-normal text-foreground-subtle">pts</span>
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           <div className="kb-scroll overflow-x-auto">
             <table className="w-full min-w-[280px] border-collapse text-left text-xs tabular-nums">
               <thead>
@@ -69,7 +120,7 @@ export function LeaderboardTable({
                 </tr>
               </thead>
               <tbody className="divide-y divide-foreground/[0.07]">
-                {sliced.map((entry) => {
+                {(sliced.length >= 3 ? sliced.slice(3) : sliced).map((entry) => {
                   const isSelf = currentUser?.id === entry.userId;
                   return (
                     <tr
@@ -99,6 +150,7 @@ export function LeaderboardTable({
                         <div className="flex items-center gap-2">
                           <Avatar
                             name={entry.name}
+                            src={entry.image}
                             highlight={isSelf}
                             className="h-6 w-6 text-[9px]"
                           />
@@ -148,10 +200,6 @@ export function LeaderboardTable({
               </span>
             </div>
           )}
-
-          <p className="border-t border-foreground/[0.08] bg-foreground/[0.02] px-4 py-2 text-center text-[10px] text-foreground-subtle">
-            Public display names only · Tie-break: points, exact hits
-          </p>
         </>
       )}
     </div>
@@ -163,9 +211,8 @@ export function LeaderboardTable({
     <Card tone="butter" className="overflow-hidden">
       <CardHeader>
         <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-six" />
           <IconTrophy size={15} className="text-six" />
-          <CardTitle>Match Leaderboard</CardTitle>
+          <CardTitle>Standings</CardTitle>
         </div>
         <span className="font-mono text-[11px] font-medium text-foreground-subtle tabular-nums">
           {entries.length} fans

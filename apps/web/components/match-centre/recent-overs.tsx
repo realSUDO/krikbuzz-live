@@ -1,4 +1,7 @@
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+"use client";
+
+import { useEffect, useRef } from "react";
+import { Card } from "@/components/ui/card";
 import { getBallChipClasses } from "@/components/match-centre/ball-style";
 import type {
   RecentOverSummary,
@@ -11,6 +14,11 @@ import {
 } from "@/components/match-centre/state-views";
 import { cn } from "@/lib/utils";
 
+function shortName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  return parts[parts.length - 1] || fullName;
+}
+
 export function RecentOvers({
   overs,
   viewState = "ready",
@@ -22,13 +30,31 @@ export function RecentOvers({
   onRetry?: () => void;
   compact?: boolean;
 }) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const maxRuns = Math.max(12, ...overs.map((o) => o.totalRuns));
+  const lastOverKey =
+    overs.length > 0
+      ? `${overs[overs.length - 1].innings}:${overs[overs.length - 1].over}`
+      : "";
+
+  // Keep the latest live over in view automatically on mobile horizontal scroll
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
+  }, [lastOverKey]);
+
   return (
-    <Card tone="sky">
-      <CardHeader className={cn(compact ? "px-3.5 py-2.5" : undefined)}>
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-lime" />
-          <CardTitle>Recent Overs</CardTitle>
-        </div>
+    <Card tone="sky" className="overflow-hidden">
+      <div
+        className={cn(
+          "flex items-center justify-between gap-2 border-b border-hairline",
+          compact ? "px-4 py-2.5" : "px-4 py-3"
+        )}
+      >
+        <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-foreground">
+          Recent Overs
+        </h2>
         <span className="font-mono text-[11px] font-medium text-foreground-subtle tabular-nums">
           {overs.length === 0
             ? "—"
@@ -36,65 +62,82 @@ export function RecentOvers({
               ? `Over ${overs[0].over}`
               : `Overs ${overs[0].over}–${overs[overs.length - 1].over}`}
         </span>
-      </CardHeader>
+      </div>
 
-      <div className={cn(compact ? "p-3" : "p-4")}>
-        {viewState === "loading" && <ListSkeleton rows={2} />}
-        {viewState === "error" && (
+      {viewState === "loading" && (
+        <div className="p-4">
+          <ListSkeleton rows={2} />
+        </div>
+      )}
+      {viewState === "error" && (
+        <div className="p-4">
           <SectionError title="Could not load recent overs" onRetry={onRetry} />
-        )}
-        {(viewState === "empty" ||
-          (viewState === "ready" && overs.length === 0)) && (
+        </div>
+      )}
+      {(viewState === "empty" ||
+        (viewState === "ready" && overs.length === 0)) && (
+        <div className="p-4">
           <SectionEmpty
             title="No overs yet"
             description="Ball outcome pills appear here once play starts."
-            className="py-6"
+            className="py-5"
           />
-        )}
+        </div>
+      )}
 
-        {viewState === "ready" && overs.length > 0 && (
-          <div
-            className="kb-scroll flex gap-2 overflow-x-auto pb-1"
-            role="list"
-            aria-label="Recent overs breakdown"
-          >
-            {overs.map((over) => (
+      {viewState === "ready" && overs.length > 0 && (
+        <div
+          ref={scrollerRef}
+          className="no-scrollbar flex divide-x divide-hairline overflow-x-auto"
+          role="list"
+          aria-label="Recent overs breakdown"
+        >
+          {overs.map((over) => {
+            const barPct = Math.max(
+              6,
+              Math.min(100, Math.round((over.totalRuns / maxRuns) * 100))
+            );
+            return (
               <div
                 key={`${over.innings}-${over.over}`}
                 role="listitem"
                 className={cn(
-                  "flex min-w-max shrink-0 flex-col gap-1.5 rounded-xl border px-3 py-2",
-                  over.isCurrent
-                    ? "border-lime-border bg-foreground/[0.04]"
-                    : "border-foreground/[0.08] bg-foreground/[0.015]"
+                  "flex min-w-max shrink-0 flex-col gap-2.5 px-4 py-3.5",
+                  over.isCurrent && "bg-lime-soft/35"
                 )}
               >
-                <div className="flex items-center justify-between gap-4 text-[11px] tabular-nums">
-                  <div className="flex items-center gap-1.5">
+                {/* Over label + bowler + total runs */}
+                <div className="flex items-baseline justify-between gap-5 tabular-nums">
+                  <div className="flex items-baseline gap-1.5">
                     <span
                       className={cn(
-                        "font-mono text-[11px] font-bold uppercase",
-                        over.isCurrent ? "text-lime" : "text-foreground-muted"
+                        "font-mono text-[11px] font-bold uppercase tracking-wide",
+                        over.isCurrent ? "text-lime" : "text-foreground-subtle"
                       )}
                     >
                       OV {over.over}
                     </span>
-                    <span className="text-foreground-subtle">{over.bowler}</span>
+                    <span className="text-[12px] font-medium text-foreground-muted">
+                      {shortName(over.bowler)}
+                    </span>
                   </div>
-                  <span className="font-mono font-bold text-foreground">
+                  <span className="font-mono text-[13px] font-bold text-foreground">
                     {over.totalRuns}
                     {over.wickets > 0 && (
-                      <span className="ml-0.5 text-wicket">/{over.wickets}w</span>
+                      <span className="ml-1 text-[11px] font-semibold text-wicket">
+                        {over.wickets}w
+                      </span>
                     )}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1">
+                {/* Breathing room between outcome pills */}
+                <div className="flex items-center gap-1.5">
                   {over.balls.map((ball) => (
                     <span
                       key={ball.seq}
                       className={cn(
-                        "inline-flex h-6 min-w-6 items-center justify-center rounded-md border px-1 font-mono text-[11px] tabular-nums",
+                        "inline-flex h-7 min-w-7 items-center justify-center rounded-full border px-1.5 font-mono text-[11px] leading-none tabular-nums",
                         getBallChipClasses(ball)
                       )}
                     >
@@ -102,11 +145,25 @@ export function RecentOvers({
                     </span>
                   ))}
                 </div>
+
+                {/* Visual momentum bar scaled to max runs across visible overs */}
+                <div
+                  aria-hidden="true"
+                  className="h-1 w-full overflow-hidden rounded-full bg-surface-elevated"
+                >
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-[width] duration-300",
+                      over.totalRuns >= 12 ? "bg-six" : "bg-lime/65"
+                    )}
+                    style={{ width: `${barPct}%` }}
+                  />
+                </div>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </Card>
   );
 }

@@ -51,7 +51,8 @@ function readStoredAuthToken(): string | null {
 export function useLiveMatch(
   matchId: string,
   enabled = true,
-  authToken?: string | null
+  authToken?: string | null,
+  isAdminSession = false
 ): LiveMatchHookResult {
   const [source, setSource] = useState<"loading" | "api" | "cache" | "error">("loading");
   const [detail, setDetail] = useState<MatchDetailResponse | null>(null);
@@ -66,12 +67,17 @@ export function useLiveMatch(
   const [reconnectToken, setReconnectToken] = useState(0);
 
   const lastSeqRef = useRef(0);
+  const authTokenRef = useRef<string | null>(authToken ?? null);
   const detailRef = useRef<MatchDetailResponse | null>(null);
   const liveBallsRef = useRef<BallDetail[]>([]);
   const retryAttemptRef = useRef(0);
   const mountedRef = useRef(true);
   const cacheDirtyRef = useRef(false);
   const cacheTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    authTokenRef.current = authToken ?? null;
+  }, [authToken]);
 
   const reconnect = useCallback(() => {
     retryAttemptRef.current = 0;
@@ -173,6 +179,7 @@ export function useLiveMatch(
         setLastSyncedAt(syncedAt);
 
         if (wasReset) {
+          setLiveChatMessages([]);
           clearCachedMatchSnapshot(matchId);
         }
         flushCache(syncedAt);
@@ -190,7 +197,7 @@ export function useLiveMatch(
       }
 
       const wsUrl = buildMatchWsUrl(matchId, sinceSeq);
-      const token = authToken ?? readStoredAuthToken();
+      const token = authTokenRef.current ?? readStoredAuthToken();
       const ws = token
         ? new WebSocket(wsUrl, [WS_AUTH_PROTOCOL, token])
         : new WebSocket(wsUrl);
@@ -252,6 +259,7 @@ export function useLiveMatch(
             matchId: frame.matchId,
             userId: frame.message.userId,
             displayName: frame.message.displayName,
+            image: frame.message.image ?? null,
             text: frame.message.text,
             createdAt: frame.message.createdAt,
           };
@@ -410,7 +418,7 @@ export function useLiveMatch(
       window.removeEventListener("pagehide", handlePageHide);
       socket?.close();
     };
-  }, [matchId, enabled, reconnectToken, authToken]);
+  }, [matchId, enabled, reconnectToken, isAdminSession]);
 
   return {
     source,

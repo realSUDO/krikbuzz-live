@@ -1,7 +1,13 @@
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+"use client";
+
+import { useState } from "react";
+import { Card } from "@/components/ui/card";
+import { IconChevronDown } from "@/components/ui/icons";
 import {
   getBallAriaDescription,
   getBallChipClasses,
+  getBallExtraTag,
+  getBallFallbackLine,
 } from "@/components/match-centre/ball-style";
 import { CommentaryLine } from "@/components/match-centre/commentary-feed";
 import {
@@ -14,15 +20,25 @@ import type {
   BallFilter,
   ViewState,
 } from "@/components/match-centre/types";
-import { cn, formatClockTime } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 const FILTERS: Array<{ value: BallFilter; label: string }> = [
   { value: "all", label: "All" },
-  { value: "boundaries", label: "4s & 6s" },
-  { value: "wickets", label: "Wickets" },
+  { value: "boundaries", label: "4s/6s" },
+  { value: "wickets", label: "W" },
 ];
 
-type OverGroupSummary = {
+const INITIAL_OVERS_SHOWN = 4;
+const OVERS_PAGE_SIZE = 6;
+const INITIAL_FILTERED_SHOWN = 20;
+
+function shortName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  return parts[parts.length - 1] || fullName;
+}
+
+type OverGroup = {
+  key: string;
   innings: number;
   over: number;
   bowler: string;
@@ -32,35 +48,115 @@ type OverGroupSummary = {
   scoreRuns: number;
   scoreWickets: number;
   isComplete: boolean;
+  balls: BallDetail[];
 };
 
-function computeOverSummaries(balls: BallDetail[]): Map<string, OverGroupSummary> {
-  const map = new Map<string, OverGroupSummary>();
+function buildOverGroups(balls: BallDetail[]): OverGroup[] {
+  const map = new Map<string, OverGroup>();
   for (const ball of balls) {
     const key = `${ball.innings}:${ball.over}`;
-    const existing = map.get(key);
-    if (!existing) {
-      map.set(key, {
+    let group = map.get(key);
+    if (!group) {
+      group = {
+        key,
         innings: ball.innings,
         over: ball.over,
         bowler: ball.bowler,
-        runs: ball.totalRuns,
-        wickets: ball.isWicket ? 1 : 0,
-        legalBalls: ball.isLegal ? 1 : 0,
+        runs: 0,
+        wickets: 0,
+        legalBalls: 0,
         scoreRuns: ball.score.runs,
         scoreWickets: ball.score.wickets,
-        isComplete: ball.isLegal && ball.ballInOver === 6,
-      });
-      continue;
+        isComplete: false,
+        balls: [],
+      };
+      map.set(key, group);
     }
-    existing.runs += ball.totalRuns;
-    if (ball.isWicket) existing.wickets += 1;
-    if (ball.isLegal) existing.legalBalls += 1;
-    existing.scoreRuns = ball.score.runs;
-    existing.scoreWickets = ball.score.wickets;
-    existing.isComplete = existing.legalBalls >= 6;
+    group.runs += ball.totalRuns;
+    if (ball.isWicket) group.wickets += 1;
+    if (ball.isLegal) group.legalBalls += 1;
+    group.scoreRuns = ball.score.runs;
+    group.scoreWickets = ball.score.wickets;
+    group.isComplete = group.legalBalls >= 6;
+    group.balls.push(ball);
   }
-  return map;
+
+  return [...map.values()]
+    .sort((a, b) =>
+      a.innings !== b.innings ? b.innings - a.innings : b.over - a.over
+    )
+    .map((group) => ({
+      ...group,
+      balls: [...group.balls].reverse(),
+    }));
+}
+
+function BallRow({
+  ball,
+  showBowler,
+}: {
+  ball: BallDetail;
+  showBowler: boolean;
+}) {
+  const isSix = ball.batterRuns === 6 && !ball.isWicket;
+  const isFour = ball.batterRuns === 4 && !ball.isWicket;
+  const isBoundary = isFour || isSix;
+  const extraTag =
+    ball.extraType === "bye" || ball.extraType === "leg_bye"
+      ? getBallExtraTag(ball)
+      : null;
+
+  const leadName = showBowler
+    ? `${shortName(ball.bowler)} to ${shortName(ball.batter)}`
+    : shortName(ball.batter);
+
+  return (
+    <article
+      className={cn(
+        "kb-row-enter flex items-start gap-3 px-4 py-3.5",
+        ball.isWicket && "bg-wicket-soft/75"
+      )}
+    >
+      {/* Left: outcome chip first (F-pattern anchor for instant vertical scanning) */}
+      <span
+        aria-label={getBallAriaDescription(ball)}
+        className={cn(
+          "mt-[1px] inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full border px-1.5 font-mono text-[11px] leading-none tabular-nums",
+          getBallChipClasses(ball)
+        )}
+      >
+        {ball.displayLabel}
+      </span>
+
+      {/* Middle: inline batter + concise commentary line (straight left edge) */}
+      <div className="min-w-0 flex-1 pt-[1px]">
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          <CommentaryLine
+            commentary={ball.commentary}
+            fallbackText={getBallFallbackLine(ball)}
+            leadName={leadName}
+            isWicket={ball.isWicket}
+            isBoundary={isBoundary}
+          />
+          {ball.isWicket && ball.wicketType && (
+            <span className="font-mono text-[10px] font-bold uppercase tracking-wide text-wicket">
+              {ball.wicketType.replace("_", " ")}
+            </span>
+          )}
+          {extraTag && (
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-foreground-subtle">
+              ({extraTag})
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Right: quiet over.ball metadata */}
+      <span className="w-8 shrink-0 pt-[3px] text-right font-mono text-[11.5px] font-medium text-foreground-subtle tabular-nums">
+        {Math.max(0, ball.over - 1)}.{ball.ballInOver}
+      </span>
+    </article>
+  );
 }
 
 export function BallTimeline({
@@ -76,204 +172,248 @@ export function BallTimeline({
   viewState?: ViewState;
   onRetry?: () => void;
 }) {
-  const overSummaries = computeOverSummaries(balls);
-  const reversed = [...balls].reverse();
-  const filtered = reversed.filter((ball) => {
+  const [collapsed, setCollapsed] = useState(false);
+  const [visibleOversCount, setVisibleOversCount] = useState(INITIAL_OVERS_SHOWN);
+  const [visibleFilteredCount, setVisibleFilteredCount] = useState(
+    INITIAL_FILTERED_SHOWN
+  );
+
+  const latestBall = balls.length > 0 ? balls[balls.length - 1] : null;
+  const overGroups = buildOverGroups(balls);
+  const visibleGroups = overGroups.slice(0, visibleOversCount);
+  const remainingOvers = Math.max(0, overGroups.length - visibleGroups.length);
+
+  const reversedFiltered = [...balls].reverse().filter((ball) => {
     if (filter === "boundaries") return ball.batterRuns >= 4;
     if (filter === "wickets") return ball.isWicket;
     return true;
   });
+  const visibleFiltered = reversedFiltered.slice(0, visibleFilteredCount);
+  const remainingFiltered = Math.max(
+    0,
+    reversedFiltered.length - visibleFiltered.length
+  );
 
   return (
-    <Card tone="sky" className="overflow-hidden">
-      <CardHeader className="flex-wrap gap-2.5">
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-lime" />
-          <CardTitle>Ball-by-Ball Commentary</CardTitle>
-          <span className="font-mono text-[11px] font-medium text-foreground-subtle tabular-nums">
-            {balls.length}
-          </span>
-        </div>
+    <Card tone="periwinkle" className="overflow-hidden">
+      {/* Single-row header that never wraps on 390px */}
+      <div
+        className={cn(
+          "flex items-center justify-between gap-2 px-4 py-3",
+          !collapsed && "border-b border-hairline"
+        )}
+      >
+        <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-foreground">
+          Commentary
+        </h2>
 
-        <div
-          role="group"
-          aria-label="Filter deliveries"
-          className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface-elevated p-0.5"
-        >
-          {FILTERS.map((f) => {
-            const active = filter === f.value;
-            return (
-              <button
-                key={f.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onFilterChange(f.value)}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {collapsed && latestBall && (
+            <span className="inline-flex items-center gap-1.5 lg:hidden">
+              <span className="font-mono text-[11px] text-foreground-subtle tabular-nums">
+                {Math.max(0, latestBall.over - 1)}.{latestBall.ballInOver}
+              </span>
+              <span
                 className={cn(
-                  "rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors",
-                  active && f.value === "wickets"
-                    ? "bg-wicket text-white"
-                    : active
-                      ? "bg-surface text-foreground shadow-xs"
-                      : "text-foreground-muted hover:text-foreground"
+                  "inline-flex h-5 min-w-5 items-center justify-center rounded-full border px-1 font-mono text-[10px] leading-none tabular-nums",
+                  getBallChipClasses(latestBall)
                 )}
               >
-                {f.label}
-              </button>
-            );
-          })}
-        </div>
-      </CardHeader>
+                {latestBall.displayLabel}
+              </span>
+            </span>
+          )}
 
-      {viewState === "loading" && (
-        <div className="p-4">
-          <ListSkeleton rows={6} />
-        </div>
-      )}
-      {viewState === "error" && (
-        <div className="p-4">
-          <SectionError
-            title="Delivery feed unavailable"
-            description="Could not fetch sequenced balls. Reconnect will catch up automatically."
-            onRetry={onRetry}
-          />
-        </div>
-      )}
-      {(viewState === "empty" || (viewState === "ready" && balls.length === 0)) && (
-        <div className="p-4">
-          <SectionEmpty
-            title="Waiting for first delivery"
-            description="Each ball appears here in order with live AI commentary once play begins."
-          />
-        </div>
-      )}
-
-      {viewState === "ready" && balls.length > 0 && filtered.length === 0 && (
-        <div className="p-4">
-          <SectionEmpty
-            title={`No ${filter} in recent deliveries`}
-            description="Switch back to All to view the complete delivery sequence."
-            actionLabel="Show all balls"
-            onAction={() => onFilterChange("all")}
-          />
-        </div>
-      )}
-
-      {viewState === "ready" && filtered.length > 0 && (
-        <ol
-          aria-label="Ball by ball delivery timeline"
-          className="divide-y divide-hairline"
-        >
-          {filtered.map((ball, index) => {
-            const prevBall = filtered[index - 1];
-            const showOverBanner =
-              filter === "all" &&
-              (!prevBall ||
-                prevBall.innings !== ball.innings ||
-                prevBall.over !== ball.over);
-            const overSummary = overSummaries.get(`${ball.innings}:${ball.over}`);
-
-            return (
-              <li key={ball.seq}>
-                {showOverBanner && overSummary && (
-                    <div
-                    className={cn(
-                      "flex flex-wrap items-center justify-between gap-2 border-y border-hairline px-4 py-2 text-[11px] tabular-nums",
-                      index === 0 ? "border-t-0" : "",
-                      overSummary.isComplete
-                        ? "bg-foreground/[0.04]"
-                        : "bg-lime-soft/55"
-                    )}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          "text-[11px] font-bold uppercase tracking-[0.06em]",
-                          overSummary.isComplete ? "text-foreground" : "text-lime"
-                        )}
-                      >
-                        {overSummary.isComplete
-                          ? `End of Over ${overSummary.over}`
-                          : `Over ${overSummary.over}`}
-                      </span>
-                      <span className="text-foreground-muted">
-                        {overSummary.bowler}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3 font-mono font-semibold text-foreground">
-                      <span>
-                        {overSummary.runs} {overSummary.runs === 1 ? "run" : "runs"}
-                        {overSummary.wickets > 0 && (
-                          <span className="ml-1 text-wicket">
-                            · {overSummary.wickets} wkt
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-foreground-muted">
-                        {overSummary.scoreRuns}/{overSummary.scoreWickets}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                <article
+          <div
+            role="group"
+            aria-label="Filter deliveries"
+            className={cn(
+              "shrink-0 items-center gap-0.5 rounded-lg bg-surface-sunken p-0.5",
+              collapsed ? "hidden lg:inline-flex" : "inline-flex"
+            )}
+          >
+            {FILTERS.map((f) => {
+              const active = filter === f.value;
+              return (
+                <button
+                  key={f.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onFilterChange(f.value)}
                   className={cn(
-                    "flex gap-3 px-4 py-3 sm:gap-3.5",
-                    ball.isWicket ? "bg-pastel-rose" : "bg-transparent"
+                    "rounded-md px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors",
+                    active && f.value === "wickets"
+                      ? "bg-wicket text-white"
+                      : active
+                        ? "bg-surface text-foreground shadow-xs"
+                        : "text-foreground-muted hover:text-foreground"
                   )}
                 >
-                  <div className="flex w-10 shrink-0 flex-col items-center gap-1">
-                    <span className="font-mono text-[11px] font-medium text-foreground-subtle tabular-nums">
-                      {ball.over - 1}.{ball.ballInOver}
-                    </span>
-                    <span
-                      aria-label={getBallAriaDescription(ball)}
-                      className={cn(
-                        "inline-flex h-7 min-w-7 items-center justify-center rounded-md border px-1 font-mono text-xs tabular-nums",
-                        getBallChipClasses(ball)
-                      )}
-                    >
-                      {ball.displayLabel}
-                    </span>
-                  </div>
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
-                      <p className="text-xs font-semibold text-foreground">
-                        <span>{ball.bowler}</span>
-                        <span className="mx-1 font-normal text-foreground-subtle">
-                          to
-                        </span>
-                        <span>{ball.batter}</span>
-                        {ball.isWicket && ball.wicketType && (
-                          <span className="ml-2 font-mono text-[10px] font-bold uppercase text-wicket">
-                            {ball.wicketType.replace("_", " ")}
-                          </span>
-                        )}
-                        {!ball.isLegal && (
-                          <span className="ml-2 font-mono text-[10px] font-bold uppercase text-lime">
-                            {ball.extraType === "no_ball" ? "No Ball" : "Wide"}
-                          </span>
-                        )}
-                      </p>
+          {/* Mobile/PWA expand-collapse toggle */}
+          <button
+            type="button"
+            onClick={() => setCollapsed((prev) => !prev)}
+            aria-expanded={!collapsed}
+            aria-controls="ball-commentary-body"
+            aria-label={collapsed ? "Expand commentary" : "Collapse commentary"}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface-sunken text-foreground-muted transition-colors hover:text-foreground lg:hidden"
+          >
+            <IconChevronDown
+              size={14}
+              className={cn(
+                "transition-transform duration-200",
+                !collapsed && "rotate-180"
+              )}
+            />
+          </button>
+        </div>
+      </div>
 
-                      <span className="font-mono text-[10px] text-foreground-subtle tabular-nums">
-                        {formatClockTime(ball.createdAt)}
+      <div
+        id="ball-commentary-body"
+        className={cn(
+          "kb-scroll max-h-[54dvh] overflow-y-auto overscroll-contain lg:max-h-[620px]",
+          collapsed && "hidden lg:block"
+        )}
+      >
+        {viewState === "loading" && (
+          <div className="p-4">
+            <ListSkeleton rows={6} />
+          </div>
+        )}
+        {viewState === "error" && (
+          <div className="p-4">
+            <SectionError
+              title="Delivery feed unavailable"
+              description="Could not fetch sequenced balls. Reconnect will catch up automatically."
+              onRetry={onRetry}
+            />
+          </div>
+        )}
+        {(viewState === "empty" || (viewState === "ready" && balls.length === 0)) && (
+          <div className="p-4">
+            <SectionEmpty
+              title="Waiting for first delivery"
+              description="Each ball appears here in order with live AI commentary once play begins."
+            />
+          </div>
+        )}
+
+        {viewState === "ready" && balls.length > 0 && filter !== "all" && reversedFiltered.length === 0 && (
+          <div className="p-4">
+            <SectionEmpty
+              title={`No ${filter === "wickets" ? "wickets" : "boundaries"} yet`}
+              description="Switch back to All to view the full delivery feed."
+              actionLabel="Show all"
+              onAction={() => onFilterChange("all")}
+            />
+          </div>
+        )}
+
+        {viewState === "ready" && filter === "all" && visibleGroups.length > 0 && (
+          <>
+            <div aria-label="Ball by ball delivery timeline">
+              {visibleGroups.map((group) => (
+                <section key={group.key} aria-label={`Over ${group.over}`}>
+                  <div
+                    className={cn(
+                      "sticky top-0 z-10 flex items-center justify-between gap-3 border-y border-hairline px-4 py-2.5 text-[11.5px] tabular-nums",
+                      group.isComplete
+                        ? "bg-surface-sunken"
+                        : "bg-surface-elevated"
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={cn(
+                          "shrink-0 text-[11px] font-bold uppercase tracking-[0.05em]",
+                          group.isComplete ? "text-foreground-muted" : "text-lime"
+                        )}
+                      >
+                        {group.isComplete
+                          ? `End of Over ${group.over}`
+                          : `Over ${group.over}`}
+                      </span>
+                      <span aria-hidden="true" className="text-foreground-subtle">·</span>
+                      <span className="truncate font-medium text-foreground">
+                        {shortName(group.bowler)}
                       </span>
                     </div>
-
-                    <div className="mt-1">
-                      <CommentaryLine
-                        commentary={ball.commentary}
-                        isWicket={ball.isWicket}
-                      />
+                    <div className="flex shrink-0 items-center gap-3 font-mono text-[11.5px] font-semibold tabular-nums">
+                      <span className="text-foreground-muted">
+                        {group.runs} {group.runs === 1 ? "run" : "runs"}
+                        {group.wickets > 0 && (
+                          <span className="ml-1.5 text-wicket">{group.wickets}w</span>
+                        )}
+                      </span>
+                      <span className="text-foreground">
+                        {group.scoreRuns}/{group.scoreWickets}
+                      </span>
                     </div>
                   </div>
-                </article>
-              </li>
-            );
-          })}
-        </ol>
-      )}
+
+                  <ol className="divide-y divide-hairline">
+                    {group.balls.map((ball) => (
+                      <li key={ball.seq}>
+                        <BallRow ball={ball} showBowler={false} />
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              ))}
+            </div>
+
+            {remainingOvers > 0 && (
+              <div className="border-t border-hairline px-3 py-2.5 text-center sm:px-4">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVisibleOversCount((prev) => prev + OVERS_PAGE_SIZE)
+                  }
+                  className="w-full rounded-lg bg-surface-sunken px-4 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-surface-elevated sm:w-auto"
+                >
+                  Show earlier overs ({remainingOvers} more)
+                </button>
+              </div>
+            )}
+          </>
+        )}
+
+        {viewState === "ready" && filter !== "all" && visibleFiltered.length > 0 && (
+          <>
+            <ol
+              aria-label={`Filtered ${filter} deliveries`}
+              className="divide-y divide-hairline"
+            >
+              {visibleFiltered.map((ball) => (
+                <li key={ball.seq}>
+                  <BallRow ball={ball} showBowler />
+                </li>
+              ))}
+            </ol>
+
+            {remainingFiltered > 0 && (
+              <div className="border-t border-hairline px-3 py-2.5 text-center sm:px-4">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVisibleFilteredCount((prev) => prev + INITIAL_FILTERED_SHOWN)
+                  }
+                  className="w-full rounded-lg bg-surface-sunken px-4 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-surface-elevated sm:w-auto"
+                >
+                  Show more ({remainingFiltered} left)
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </Card>
   );
 }

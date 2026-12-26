@@ -90,7 +90,7 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
       resolve(WEB_DIR, 'components/match-centre/app-shell.tsx'),
       'utf8',
     );
-    for (const label of ['Feed', 'Live Match', 'Leaderboard', 'Fans', 'Ask AI']) {
+    for (const label of ['Live', 'Matches', 'Leaderboard', 'Fans', 'Ask AI']) {
       expect(shell, `Missing nav label: ${label}`).toContain(`"${label}"`);
     }
 
@@ -156,19 +156,19 @@ describe('Stage 2 — Components, states, offline isolation & accessibility', ()
     expect(matchCentre).toMatch(/aria-live="polite"/);
     expect(matchCentre).toMatch(/id="main-content"/);
 
-    // Verify every major panel uses its whisper-soft pastel rainbow tone without nested box soup
+    // Every major panel uses its cohesive soft pastel tone (unified slate automatically in dark mode)
     for (const [rel, tone] of [
+      ['components/match-centre/scoreboard.tsx', 'tone="sky"'],
+      ['components/match-centre/recent-overs.tsx', 'tone="sky"'],
+      ['components/match-centre/ball-timeline.tsx', 'tone="periwinkle"'],
       ['components/match-centre/player-stats.tsx', 'tone="periwinkle"'],
+      ['components/match-centre/prediction-panel.tsx', 'tone="peach"'],
       ['components/match-centre/leaderboard-table.tsx', 'tone="butter"'],
       ['components/match-centre/fan-chat.tsx', 'tone="mint"'],
       ['components/match-centre/ask-match-panel.tsx', 'tone="periwinkle"'],
-      ['components/match-centre/recent-overs.tsx', 'tone="sky"'],
-      ['components/match-centre/ball-timeline.tsx', 'tone="sky"'],
-      ['components/match-centre/commentary-feed.tsx', 'tone="periwinkle"'],
-      ['components/match-centre/prediction-panel.tsx', 'tone="peach"'],
     ] as const) {
       const src = readFileSync(resolve(WEB_DIR, rel), 'utf8');
-      expect(src, `${rel} should use soft pastel Card ${tone}`).toContain(tone);
+      expect(src, `${rel} should use Card ${tone}`).toContain(tone);
     }
     const leaderboard = readFileSync(
       resolve(WEB_DIR, 'components/match-centre/leaderboard-table.tsx'),

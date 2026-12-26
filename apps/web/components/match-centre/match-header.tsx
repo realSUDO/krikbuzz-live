@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { IconUser } from "@/components/ui/icons";
+import { TeamFlag } from "@/components/ui/team-flag";
 import type { InningsSummary, MatchMeta } from "@/components/match-centre/types";
 import { cn } from "@/lib/utils";
 
@@ -34,31 +35,34 @@ export function MatchHeader({
 
   return (
     <header className="flex flex-col gap-2">
-      {/* Compact meta line */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground-muted">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-md border border-border bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-foreground">
-            {match.format}
-          </span>
-          <span className="font-medium">{match.series}</span>
-        </div>
-
-        {match.activeViewers > 0 && (
-          <span className="hidden items-center gap-1.5 text-[11px] text-foreground-subtle tabular-nums sm:inline-flex">
-            <IconUser size={12} />
-            {match.activeViewers.toLocaleString("en-US")} watching
-          </span>
-        )}
-      </div>
-
-      {/* Title + Innings Switcher */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
+      {/* Title + format badge + Innings Switcher */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="font-display text-[28px] font-bold leading-none tracking-[0.005em] text-foreground sm:text-[34px]">
-            {match.title.replace(/\s*—\s*/g, " · ")}
-          </h1>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="flex flex-wrap items-center gap-2 font-display text-[22px] font-bold leading-none tracking-[0.005em] text-foreground sm:gap-2.5 sm:text-[34px]">
+              <TeamFlag code={match.teamA.code} name={match.teamA.name} size="sm" className="sm:h-[24px] sm:w-[36px]" />
+              <span>
+                {match.teamA.code}{" "}
+                <span className="font-sans text-[13px] font-medium text-foreground-subtle sm:text-[16px]">
+                  vs
+                </span>{" "}
+                {match.teamB.code}
+              </span>
+              <TeamFlag code={match.teamB.code} name={match.teamB.name} size="sm" className="sm:h-[24px] sm:w-[36px]" />
+              <span className="rounded-md border border-border bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
+                {match.format}
+              </span>
+            </h1>
+
+            {match.activeViewers > 0 && (
+              <span className="hidden items-center gap-1.5 text-[11px] text-foreground-subtle tabular-nums sm:inline-flex">
+                <IconUser size={12} />
+                {match.activeViewers.toLocaleString("en-US")} watching
+              </span>
+            )}
+          </div>
           {(match.venue || match.toss) && (
-            <p className="mt-0.5 text-xs text-foreground-muted">
+            <p className="mt-1 truncate text-[11px] text-foreground-muted sm:text-xs">
               {match.venue}
               {match.venue && match.toss && (
                 <span className="mx-1.5 text-border-strong">·</span>

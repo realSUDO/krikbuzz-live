@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import type {
   ChatMessage,
@@ -11,6 +12,8 @@ import type {
 } from "@krikbuzz/shared";
 import { Card, CardHeader } from "@/components/ui/card";
 import { SegmentedTabs } from "@/components/ui/tabs";
+import { TeamFlag } from "@/components/ui/team-flag";
+import { getMatchThumbnailSrc } from "@/lib/match-media";
 import {
   MobileScoreStrip,
   MobileTabBar,
@@ -69,6 +72,7 @@ import {
   parseLegalBallsFromOvers,
 } from "@/lib/prediction-helpers";
 import { useLiveMatch } from "@/lib/use-live-match";
+import { cn } from "@/lib/utils";
 
 const AUTH_TOKEN_KEY = "krikbuzz_auth_token";
 const DEFAULT_MATCH_ID = "demo";
@@ -154,7 +158,12 @@ export function MatchCentre() {
   const [chatError, setChatError] = useState<string | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
 
-  const liveMatch = useLiveMatch(activeMatchId, true, authToken);
+  const liveMatch = useLiveMatch(
+    activeMatchId,
+    true,
+    authToken,
+    currentUser?.role === "admin"
+  );
   const hasDetail = liveMatch.detail !== null;
   const isApiLive = liveMatch.source === "api" && hasDetail;
   const connectionState = liveMatch.connectionState;
@@ -216,7 +225,8 @@ export function MatchCentre() {
     };
   }, [activeMatchId, connectionState, liveMatch.detail?.match.status]);
 
-  // Fetch initial chat history & leaderboard when API is live & reachable
+  // Fetch initial chat history & leaderboard when API is live & reachable,
+  // and refresh cleanly when a match resets/rotates (status changes) or an over settles.
   useEffect(() => {
     if (!isApiLive || connectionState === "offline") return;
     void fetchLeaderboard(activeMatchId).then((res) => {
@@ -225,7 +235,13 @@ export function MatchCentre() {
     void fetchChatHistory(activeMatchId, 50).then((res) => {
       if (res.ok) setChatMessages(res.data.messages);
     });
-  }, [activeMatchId, isApiLive, connectionState, liveMatch.leaderboardVersion]);
+  }, [
+    activeMatchId,
+    isApiLive,
+    connectionState,
+    liveMatch.leaderboardVersion,
+    liveMatch.detail?.match.status,
+  ]);
 
   // Derive merged chat stream cleanly, strictly scoped to activeMatchId
   const effectiveChatMessages = useMemo(() => {
@@ -480,19 +496,23 @@ export function MatchCentre() {
     setMobileScorecardExpanded(false);
   }
 
-  async function handleSendChat(text: string): Promise<boolean> {
-    if (!currentUser || !isApiLive || !authToken) return false;
+  async function handleSendChat(
+    text: string
+  ): Promise<{ ok: true; message?: ChatMessage } | { ok: false; error: string }> {
+    if (!currentUser || !isApiLive || !authToken) {
+      return { ok: false, error: "Sign in to send messages." };
+    }
     setChatError(null);
 
     const res = await postChatMessage(activeMatchId, authToken, text);
     if (!res.ok) {
       setChatError(res.error);
-      return false;
+      return { ok: false, error: res.error };
     }
     setChatMessages((prev) =>
       prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]
     );
-    return true;
+    return { ok: true, message: res.data };
   }
 
   function handleSelectPredictionBucket(bucket: PredictionBucket) {
@@ -569,6 +589,11 @@ export function MatchCentre() {
         connectionState={connectionState}
         matchStatus={liveMatchMeta?.status}
         currentUser={currentUser}
+        authToken={authToken}
+        onUserUpdated={(updated) => {
+          setCurrentUser(updated);
+          setLiveAnnouncement("Profile updated.");
+        }}
         onOpenAuth={() => setAuthModalOpen(true)}
         onSignOut={handleSignOut}
       />
@@ -680,10 +705,10 @@ export function MatchCentre() {
               <div className="space-y-4">
                 <div>
                   <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                    Live Cricket Feed
+                    Matches
                   </h1>
                   <p className="mt-1 text-sm text-foreground-muted">
-                    Real matches streamed from the live engine.
+                    Live scores and upcoming fixtures.
                   </p>
                 </div>
                 <MatchFeed
@@ -703,11 +728,11 @@ export function MatchCentre() {
               <div className="space-y-4">
                 <div>
                   <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                    Match Leaderboard
+                    Leaderboard
                   </h1>
                   <p className="mt-1 text-sm text-foreground-muted">
                     {liveMatchMeta
-                      ? `${liveMatchMeta.title} · Over prediction standings`
+                      ? `${liveMatchMeta.teamA.code} vs ${liveMatchMeta.teamB.code} · Over prediction standings`
                       : "Over prediction standings"}
                   </p>
                 </div>
@@ -954,31 +979,58 @@ export function MatchCentre() {
                         Upcoming Matches
                       </h2>
                       <span className="font-mono text-[10px] font-semibold text-foreground-subtle tabular-nums">
-                        {upcomingMatchCards.length} queued
+                        {upcomingMatchCards.length} upcoming
                       </span>
                     </div>
                     <div className="space-y-2.5">
-                      {upcomingMatchCards.map((m) => (
+                      {upcomingMatchCards.map((m, idx) => (
                         <article
                           key={m.id}
-                          className="rounded-xl border border-border bg-surface px-3.5 py-3"
-                        >
-                          <div className="flex items-center justify-between gap-2 text-[10px] text-foreground-muted">
-                            <span className="truncate font-medium">{m.series}</span>
-                            <span className="shrink-0 font-mono font-semibold uppercase text-foreground-subtle">
-                              {m.status === "upcoming" ? "Up next" : m.status}
-                            </span>
-                          </div>
-                          <p className="mt-1 text-sm font-semibold text-foreground">
-                            {m.team1.name}{" "}
-                            <span className="font-normal text-foreground-subtle">vs</span>{" "}
-                            {m.team2.name}
-                          </p>
-                          {m.venue && (
-                            <p className="mt-0.5 truncate text-[11px] text-foreground-subtle">
-                              {m.venue}
-                            </p>
+                          className={cn(
+                            "flex items-stretch overflow-hidden rounded-2xl border",
+                            idx % 2 === 0
+                              ? "border-pastel-peach-border bg-pastel-peach"
+                              : "border-pastel-mint-border bg-pastel-mint"
                           )}
+                        >
+                          <div className="relative w-[96px] shrink-0 bg-surface-elevated">
+                            <Image
+                              src={getMatchThumbnailSrc(m.venue)}
+                              alt={m.venue ? `${m.venue} stadium` : `${m.team1.name} vs ${m.team2.name}`}
+                              fill
+                              sizes="96px"
+                              className="object-cover"
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="absolute inset-0 bg-gradient-to-r from-black/15 to-transparent"
+                            />
+                          </div>
+
+                          <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 px-3.5 py-2.5">
+                            <div className="flex items-center justify-between gap-2 text-[10px] text-foreground-muted">
+                              <span className="truncate font-semibold uppercase tracking-wide text-foreground-subtle">
+                                {m.format}
+                              </span>
+                              <span className="shrink-0 font-mono text-[10px] font-semibold uppercase text-foreground-subtle">
+                                {m.status === "upcoming" ? "Up next" : m.status}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                              <TeamFlag code={m.team1.code} name={m.team1.name} size="xs" />
+                              <span>{m.team1.code}</span>
+                              <span className="font-normal text-foreground-subtle">vs</span>
+                              <span>{m.team2.code}</span>
+                              <TeamFlag code={m.team2.code} name={m.team2.name} size="xs" />
+                            </div>
+
+                            {m.venue && (
+                              <p className="truncate text-[11px] text-foreground-subtle">
+                                {m.venue}
+                              </p>
+                            )}
+                          </div>
                         </article>
                       ))}
                     </div>

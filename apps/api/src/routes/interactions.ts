@@ -304,6 +304,7 @@ export function createInteractionRouter(
       }
 
       // Broadcast strictly after PostgreSQL commit
+      const image = authReq.user!.image ?? null;
       await eventBus.publish(getMatchChannel(matchId), {
         type: 'chat',
         matchId,
@@ -311,12 +312,13 @@ export function createInteractionRouter(
           id: saved.id,
           userId: saved.userId,
           displayName: saved.displayName,
+          image,
           text: saved.text,
           createdAt: saved.createdAt,
         },
       });
 
-      res.status(201).json(saved);
+      res.status(201).json({ ...saved, image });
     } catch (err) {
       console.error(`POST /api/matches/${matchId}/chat failed:`, err);
       sendError(res, 500, 'Failed to save chat message', 'CHAT_ERROR');

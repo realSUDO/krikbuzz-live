@@ -1,8 +1,11 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TeamFlag } from "@/components/ui/team-flag";
 import { getBallChipClasses } from "@/components/match-centre/ball-style";
+import { getMatchThumbnailSrc } from "@/lib/match-media";
 import {
   SectionEmpty,
   SectionError,
@@ -31,8 +34,8 @@ function StatusBadge({
 }) {
   if (status === "live") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-pastel-rose px-3 py-0.5 text-[11px] font-bold text-wicket">
-        <span className="h-1.5 w-1.5 rounded-full bg-wicket animate-pulse" />
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-live-soft px-3 py-0.5 text-[11px] font-bold text-live">
+        <span className="h-1.5 w-1.5 rounded-full bg-live animate-pulse" />
         LIVE
       </span>
     );
@@ -73,130 +76,155 @@ function MatchCardSkeleton() {
   );
 }
 
+const CARD_PASTEL_BY_INDEX = [
+  "bg-pastel-sky border-pastel-sky-border",
+  "bg-pastel-peach border-pastel-peach-border",
+  "bg-pastel-mint border-pastel-mint-border",
+  "bg-pastel-butter border-pastel-butter-border",
+  "bg-pastel-periwinkle border-pastel-periwinkle-border",
+] as const;
+
 function MatchCardItem({
   match,
   isActive,
   onSelect,
+  cardTone,
 }: {
   match: MatchCardSummary;
   isActive: boolean;
   onSelect?: (matchId: string) => void;
+  cardTone?: string;
 }) {
   const interactive = Boolean(match.isInteractive && onSelect);
+  const thumbSrc = getMatchThumbnailSrc(match.venue);
 
   const cardBody = (
     <>
-      {/* Header: series · badge */}
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[11px] font-medium leading-tight text-foreground-muted">
-          {match.series}
-        </span>
-        <StatusBadge status={match.status} time={match.time} />
-      </div>
+      {/* Stadium Thumbnail Header with subtle bottom scrim */}
+      <div className="relative h-28 w-full overflow-hidden bg-surface-elevated">
+        <Image
+          src={thumbSrc}
+          alt={match.venue ? `${match.venue} stadium` : `${match.team1.name} vs ${match.team2.name}`}
+          fill
+          sizes="(min-width: 1280px) 320px, (min-width: 640px) 50vw, 100vw"
+          className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/10"
+        />
 
-      {/* Team scores — clean flat rows */}
-      <div className="flex flex-col gap-2 border-y border-border py-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface-elevated font-mono text-[10px] font-bold text-foreground">
-              {match.team1.code.slice(0, 3)}
-            </span>
-            <span
-              className={cn(
-                "truncate text-sm font-semibold",
-                match.team2Batting ? "text-foreground-muted" : "text-foreground"
-              )}
-            >
-              {match.team1.name}
-            </span>
-          </div>
-          {match.team1Score ? (
-            <span
-              className={cn(
-                "shrink-0 font-mono text-sm tabular-nums",
-                match.team2Batting
-                  ? "text-foreground-muted"
-                  : "font-bold text-foreground"
-              )}
-            >
-              {match.team1Score}
-            </span>
-          ) : match.status === "upcoming" ? null : (
-            <span className="shrink-0 text-xs text-foreground-subtle">
-              Yet to bat
-            </span>
-          )}
+        <div className="absolute inset-x-3 top-2.5 flex items-center justify-between gap-2">
+          <span className="rounded-md bg-black/50 px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-wider text-white backdrop-blur-xs">
+            {match.format}
+          </span>
+          <StatusBadge status={match.status} time={match.time} />
         </div>
 
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-surface-elevated font-mono text-[10px] font-bold text-foreground">
-              {match.team2.code.slice(0, 3)}
-            </span>
-            <span
-              className={cn(
-                "truncate text-sm font-semibold",
-                match.team2Batting ? "text-foreground" : "text-foreground-muted"
-              )}
-            >
-              {match.team2.name}
-            </span>
+        <p className="absolute inset-x-3 bottom-2 truncate text-[11px] font-medium text-white/90">
+          {match.venue || match.series}
+        </p>
+      </div>
+
+      {/* Card Body */}
+      <div className="flex flex-1 flex-col gap-3 p-3.5">
+        {/* Team rows with proper 3:2 country flags */}
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <TeamFlag
+                code={match.team1.code}
+                name={match.team1.name}
+                size="md"
+              />
+              <span
+                className={cn(
+                  "truncate text-sm font-semibold",
+                  match.team2Batting ? "text-foreground-muted" : "text-foreground"
+                )}
+              >
+                {match.team1.name}
+              </span>
+            </div>
+            {match.team1Score ? (
+              <span
+                className={cn(
+                  "shrink-0 font-mono text-sm tabular-nums",
+                  match.team2Batting
+                    ? "text-foreground-muted"
+                    : "font-bold text-foreground"
+                )}
+              >
+                {match.team1Score}
+              </span>
+            ) : match.status === "upcoming" ? null : (
+              <span className="shrink-0 text-xs text-foreground-subtle">
+                Yet to bat
+              </span>
+            )}
           </div>
-          {match.team2Score ? (
-            <span
-              className={cn(
-                "shrink-0 font-mono leading-none tabular-nums",
-                match.team2Batting
-                  ? "text-base font-black text-foreground"
-                  : "text-sm font-bold text-foreground-muted"
-              )}
-            >
-              {match.team2Score}
+
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <TeamFlag
+                code={match.team2.code}
+                name={match.team2.name}
+                size="md"
+              />
+              <span
+                className={cn(
+                  "truncate text-sm font-semibold",
+                  match.team2Batting ? "text-foreground" : "text-foreground-muted"
+                )}
+              >
+                {match.team2.name}
+              </span>
+            </div>
+            {match.team2Score ? (
+              <span
+                className={cn(
+                  "shrink-0 font-mono leading-none tabular-nums",
+                  match.team2Batting
+                    ? "text-base font-black text-foreground"
+                    : "text-sm font-bold text-foreground-muted"
+                )}
+              >
+                {match.team2Score}
+              </span>
+            ) : match.status === "upcoming" ? (
+              <span className="shrink-0 text-xs font-medium text-foreground-subtle">
+                vs
+              </span>
+            ) : (
+              <span className="shrink-0 text-xs text-foreground-subtle">
+                Yet to bat
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Status footer */}
+        <div className="mt-auto flex items-center justify-between gap-2 border-t border-hairline pt-2.5">
+          <span
+            className={cn(
+              "truncate text-xs font-semibold leading-snug",
+              match.status === "upcoming" ? "text-foreground-muted" : "text-lime"
+            )}
+          >
+            {match.statusLine}
+          </span>
+          {interactive ? (
+            <span className="shrink-0 text-[11px] font-semibold text-lime">
+              {isActive ? "Watching →" : "Open →"}
             </span>
-          ) : match.status === "upcoming" ? (
-            <span className="shrink-0 text-xs text-foreground-subtle">vs</span>
           ) : (
-            <span className="shrink-0 text-xs text-foreground-subtle">
-              Yet to bat
-            </span>
+            match.crr && (
+              <span className="shrink-0 font-mono text-[11px] text-foreground-subtle tabular-nums">
+                {match.crr}
+              </span>
+            )
           )}
         </div>
-      </div>
-
-      {/* Status / chase equation */}
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className={cn(
-            "truncate text-xs font-semibold leading-snug",
-            match.status === "upcoming" ? "text-foreground-muted" : "text-lime"
-          )}
-        >
-          {match.statusLine}
-        </span>
-        {match.crr && (
-          <span className="shrink-0 font-mono text-[11px] text-foreground-subtle tabular-nums">
-            {match.crr}
-          </span>
-        )}
-      </div>
-
-      {/* Crease summary + CTA */}
-      <div className="flex items-center justify-between gap-2">
-        {match.creaseNote ? (
-          <p className="truncate text-[11px] font-medium text-foreground-muted tabular-nums">
-            {match.creaseNote}
-          </p>
-        ) : (
-          <p className="truncate text-[11px] text-foreground-subtle">
-            {match.venue}
-          </p>
-        )}
-
-        {interactive && (
-          <span className="shrink-0 text-[11px] font-semibold text-lime">
-            {isActive ? "Open match →" : "Open →"}
-          </span>
-        )}
       </div>
     </>
   );
@@ -208,10 +236,11 @@ function MatchCardItem({
         onClick={() => onSelect?.(match.id)}
         aria-current={isActive ? "true" : undefined}
         className={cn(
-          "flex h-full w-full flex-col gap-3 rounded-2xl border bg-surface p-4 text-left transition-colors duration-150",
+          "group flex h-full w-full flex-col overflow-hidden rounded-2xl border text-left transition-colors duration-150",
+          cardTone ?? "bg-pastel-sky border-pastel-sky-border",
           isActive
-            ? "border-lime-border"
-            : "border-border hover:border-border-strong"
+            ? "ring-1 ring-lime-border shadow-xs"
+            : "hover:border-border-strong"
         )}
       >
         {cardBody}
@@ -220,7 +249,12 @@ function MatchCardItem({
   }
 
   return (
-    <article className="flex h-full w-full flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+    <article
+      className={cn(
+        "group flex h-full w-full flex-col overflow-hidden rounded-2xl border",
+        cardTone ?? "bg-pastel-peach border-pastel-peach-border"
+      )}
+    >
       {cardBody}
     </article>
   );
@@ -251,8 +285,8 @@ export function MatchTickerStrip({
                   {match.format}
                 </span>
                 {match.status === "live" ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-pastel-rose px-2 py-0.5 text-[9px] font-bold text-wicket">
-                    <span className="h-1.5 w-1.5 rounded-full bg-wicket" />
+                  <span className="inline-flex items-center gap-1 rounded-full bg-live-soft px-2 py-0.5 text-[9px] font-bold text-live">
+                    <span className="h-1.5 w-1.5 rounded-full bg-live" />
                     LIVE
                   </span>
                 ) : (
@@ -262,9 +296,13 @@ export function MatchTickerStrip({
                 )}
               </div>
 
-              <div className="mt-1.5 flex items-baseline justify-between gap-4 text-xs tabular-nums">
-                <span className="font-bold text-foreground">
-                  {match.team1.code} vs {match.team2.code}
+              <div className="mt-1.5 flex items-center justify-between gap-4 text-xs tabular-nums">
+                <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
+                  <TeamFlag code={match.team1.code} name={match.team1.name} size="xs" />
+                  {match.team1.code}
+                  <span className="font-normal text-foreground-subtle">vs</span>
+                  {match.team2.code}
+                  <TeamFlag code={match.team2.code} name={match.team2.name} size="xs" />
                 </span>
                 <span className="font-mono text-[11px] font-semibold text-foreground">
                   {match.team2Score ?? match.team1Score ?? match.time ?? "—"}
@@ -359,7 +397,7 @@ function QuickCheckSection({
       </div>
 
       {/* Recent Balls Pulse Strip */}
-      <div className="rounded-2xl border border-border bg-surface p-3.5">
+      <div className="rounded-2xl border border-pastel-periwinkle-border bg-pastel-periwinkle p-3.5">
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-foreground">
             Last 10 Deliveries
@@ -392,7 +430,7 @@ function QuickCheckSection({
 
       {/* 2x2 / 4-col Quick Glance Grid */}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface p-3 tabular-nums">
+        <div className="rounded-xl border border-pastel-sky-border bg-pastel-sky p-3 tabular-nums">
           <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
             Run Rate
           </p>
@@ -406,7 +444,7 @@ function QuickCheckSection({
           </p>
         </div>
 
-        <div className="rounded-xl border border-border bg-surface p-3 tabular-nums">
+        <div className="rounded-xl border border-pastel-mint-border bg-pastel-mint p-3 tabular-nums">
           <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
             Partnership
           </p>
@@ -430,7 +468,7 @@ function QuickCheckSection({
           </p>
         </div>
 
-        <div className="rounded-xl border border-border bg-surface p-3 tabular-nums">
+        <div className="rounded-xl border border-pastel-butter-border bg-pastel-butter p-3 tabular-nums">
           <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-subtle">
             Top Scorer
           </p>
@@ -452,7 +490,7 @@ function QuickCheckSection({
           </p>
         </div>
 
-        <div className="rounded-xl border border-border bg-surface p-3 tabular-nums">
+        <div className="rounded-xl border border-pastel-rose-border bg-pastel-rose p-3 tabular-nums">
           <p className="text-[10px] font-bold uppercase tracking-wider text-wicket">
             Last Wicket
           </p>
@@ -467,7 +505,7 @@ function QuickCheckSection({
 
       {/* Key Moments + Inline Predict Teaser */}
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
-        <div className="rounded-xl border border-border bg-surface p-3.5 md:col-span-8">
+        <div className="rounded-xl border border-pastel-sky-border bg-pastel-sky p-3.5 md:col-span-8">
           <p className="mb-2 text-xs font-bold text-foreground">Key Moments</p>
           <div className="flex gap-2 overflow-x-auto pb-0.5 no-scrollbar">
             {keyMoments.map((m) => (
@@ -499,7 +537,7 @@ function QuickCheckSection({
         <button
           type="button"
           onClick={onOpenLive}
-          className="flex flex-col justify-between gap-2 rounded-xl border border-border bg-surface p-3.5 text-left transition-colors hover:border-lime-border md:col-span-4"
+          className="flex flex-col justify-between gap-2 rounded-xl border border-pastel-peach-border bg-pastel-peach p-3.5 text-left transition-colors hover:border-lime-border md:col-span-4"
         >
           <div className="flex w-full items-center justify-between gap-2">
             <span className="text-xs font-bold text-foreground">
@@ -555,12 +593,23 @@ export function MatchFeed({
     (m) => !featuredMatches.some((fm) => fm.id === m.id)
   );
 
+  const availableFormats = new Set(matches.map((m) => m.format));
   const filters: Array<{ id: Filter; label: string; pastel: string }> = [
     { id: "all", label: "All", pastel: "" },
-    { id: "live", label: `Live (${liveMatches.length})`, pastel: "bg-pastel-rose" },
-    { id: "t20", label: "T20I", pastel: "bg-pastel-sky" },
-    { id: "odi", label: "ODI", pastel: "bg-pastel-periwinkle" },
-    { id: "test", label: "Test", pastel: "bg-pastel-mint" },
+    { id: "live", label: `Live (${liveMatches.length})`, pastel: "bg-live-soft" },
+    ...(availableFormats.size > 1
+      ? [
+          ...(availableFormats.has("t20")
+            ? [{ id: "t20" as const, label: "T20I", pastel: "bg-pastel-sky" }]
+            : []),
+          ...(availableFormats.has("odi")
+            ? [{ id: "odi" as const, label: "ODI", pastel: "bg-pastel-periwinkle" }]
+            : []),
+          ...(availableFormats.has("test")
+            ? [{ id: "test" as const, label: "Test", pastel: "bg-pastel-mint" }]
+            : []),
+        ]
+      : []),
   ];
 
   const filteredMatches = (filter === "all" ? otherMatches : matches).filter((m) => {
@@ -616,7 +665,7 @@ export function MatchFeed({
         <div className="flex items-center justify-between gap-2 px-0.5">
           <div className="flex items-center gap-2">
             {liveMatches.length > 0 && (
-              <span className="h-2 w-2 rounded-full bg-wicket animate-pulse" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-live animate-pulse" aria-hidden="true" />
             )}
             <h2 className="text-sm font-bold tracking-tight text-foreground">
               {liveMatches.length > 0 ? "Live Now" : "Active Match"}
@@ -705,12 +754,13 @@ export function MatchFeed({
           />
         ) : (
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-            {filteredMatches.map((m) => (
+            {filteredMatches.map((m, idx) => (
               <MatchCardItem
                 key={m.id}
                 match={m}
                 isActive={m.id === activeMatchId}
                 onSelect={onSelectMatch}
+                cardTone={CARD_PASTEL_BY_INDEX[(idx + 1) % CARD_PASTEL_BY_INDEX.length]}
               />
             ))}
           </div>

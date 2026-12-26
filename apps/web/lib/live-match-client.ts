@@ -2,6 +2,7 @@ import type {
   AdminMatchStatusResponse,
   AskResponse,
   AuthResponse,
+  AvatarRef,
   BallEvent,
   BallsReplayResponse,
   ChatHistoryResponse,
@@ -17,6 +18,7 @@ import type {
   PublicUser,
   SimulateRequest,
   SimulationStatus,
+  UpdateProfileRequest,
 } from "@krikbuzz/shared";
 import type {
   BallDetail,
@@ -293,7 +295,7 @@ export function mapMatchesToFeedCards(
             : "Innings break"
           : m.status === "scheduled"
             ? m.id.startsWith("queue-")
-              ? "Up next in queue"
+              ? "Up next"
               : "Waiting for first delivery"
             : m.currentInnings === 2 && m.target && m.score
               ? `Target ${m.target} · Need ${Math.max(0, m.target - m.score.runs)}`
@@ -389,6 +391,7 @@ export function signupUser(input: {
   name: string;
   email: string;
   password: string;
+  image?: AvatarRef;
 }): Promise<ApiCallResult<AuthResponse>> {
   return jsonRequest<AuthResponse>("/api/auth/signup", {
     method: "POST",
@@ -418,6 +421,20 @@ export function fetchCurrentUser(
   token: string
 ): Promise<ApiCallResult<{ user: PublicUser }>> {
   return jsonRequest<{ user: PublicUser }>("/api/auth/me", { method: "GET" }, token);
+}
+
+export function updateProfileApi(
+  token: string,
+  input: UpdateProfileRequest
+): Promise<ApiCallResult<{ user: PublicUser }>> {
+  return jsonRequest<{ user: PublicUser }>(
+    "/api/auth/profile",
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+    token
+  );
 }
 
 export function fetchLeaderboard(

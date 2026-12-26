@@ -28,10 +28,10 @@ describe("Stage 6.5 Session 5 — Authentic Cricket UI Redesign & Dual Theme", (
     expect(manifest).toContain('theme_color: "#0F4C81"');
     expect(appShell).toContain("ThemeToggle");
     expect(appShell).not.toContain('href="/admin"');
-    // 4-tab icon-only floating pill mobile nav using transform-free fixed wrapper
+    // 4-tab labeled floating pill mobile nav using transform-free fixed wrapper
     expect(appShell).toContain("pointer-events-none fixed inset-x-0 bottom-0");
     expect(appShell).toContain("grid-cols-4");
-    expect(appShell).toContain("sr-only");
+    expect(appShell).toContain("shortLabel");
     expect(appShell).not.toContain("-translate-x-1/2");
     // YouTube-Live expandable pinned score player on mobile (no separate Scorecard tab)
     expect(appShell).toContain('id="mobile-scorecard-drawer"');

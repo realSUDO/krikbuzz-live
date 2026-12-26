@@ -20,11 +20,69 @@ export type HealthResponse = {
 // Auth & Roles (M1)
 export type UserRole = 'fan' | 'admin';
 
+export const PROFILE_AVATARS = [
+  { code: 1, id: 'striker', label: 'Striker', src: '/images/avatars/striker.jpg' },
+  { code: 2, id: 'captain', label: 'Captain', src: '/images/avatars/captain.jpg' },
+  { code: 3, id: 'spinner', label: 'Spinner', src: '/images/avatars/spinner.jpg' },
+  { code: 4, id: 'fastbowler', label: 'Pacer', src: '/images/avatars/fastbowler.jpg' },
+  { code: 5, id: 'superfan', label: 'Superfan', src: '/images/avatars/superfan.jpg' },
+] as const;
+
+export type ProfileAvatarId = (typeof PROFILE_AVATARS)[number]['id'];
+export type AvatarCode = (typeof PROFILE_AVATARS)[number]['code'];
+export type AvatarRef = AvatarCode | string | null;
+
+const AVATAR_BY_CODE = new Map<number, (typeof PROFILE_AVATARS)[number]>(
+  PROFILE_AVATARS.map((a) => [a.code, a]),
+);
+const AVATAR_BY_SRC = new Map<string, (typeof PROFILE_AVATARS)[number]>(
+  PROFILE_AVATARS.map((a) => [a.src, a]),
+);
+
+/**
+ * Normalizes a numeric code (1..5), numeric string ("1".."5"), or local asset path
+ * strictly to an allowlisted AvatarCode (1..5). Returns null for null/empty, or undefined if invalid.
+ */
+export function normalizeAvatarCode(
+  input: unknown,
+): AvatarCode | null | undefined {
+  if (input === null || input === '') return null;
+  if (typeof input === 'number' && Number.isInteger(input)) {
+    return AVATAR_BY_CODE.get(input)?.code;
+  }
+  if (typeof input === 'string') {
+    const trimmed = input.trim();
+    if (!trimmed) return null;
+    if (/^\d+$/.test(trimmed)) {
+      return AVATAR_BY_CODE.get(Number(trimmed))?.code;
+    }
+    return AVATAR_BY_SRC.get(trimmed)?.code;
+  }
+  return undefined;
+}
+
+export function resolveAvatarSrc(input: AvatarRef | undefined): string | null {
+  if (input === undefined || input === null) return null;
+  const code = normalizeAvatarCode(input);
+  if (code === undefined || code === null) return null;
+  return AVATAR_BY_CODE.get(code)?.src ?? null;
+}
+
+export const ALLOWED_AVATAR_SRCS: ReadonlySet<string> = new Set(
+  PROFILE_AVATARS.map((a) => a.src),
+);
+
+export type UpdateProfileRequest = {
+  name?: string;
+  image?: AvatarRef;
+};
+
 export type PublicUser = {
   id: string;
   name: string;
   email: string;
   role: UserRole;
+  image?: AvatarRef;
 };
 
 export type AuthResponse = {
@@ -246,6 +304,7 @@ export type ChatMessage = {
   matchId: string;
   userId: string;
   displayName: string;
+  image?: AvatarRef;
   text: string;
   createdAt: string;
 };
@@ -331,6 +390,7 @@ export type LeaderboardEntry = {
   rank: number;
   userId: string;
   name: string;
+  image?: AvatarRef;
   points: number;
   exactHits: number;
   predictionsCount: number;

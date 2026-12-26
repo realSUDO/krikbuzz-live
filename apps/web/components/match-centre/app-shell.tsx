@@ -11,8 +11,11 @@ import {
   IconUser,
 } from "@/components/ui/icons";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { TeamFlag } from "@/components/ui/team-flag";
 import { ConnectionBadge } from "@/components/match-centre/connection-status";
 import { PlayerStats } from "@/components/match-centre/player-stats";
+import { ProfileMenu } from "@/components/match-centre/profile-menu";
+import { useState } from "react";
 import type {
   ConnectionState,
   DesktopNavTab,
@@ -24,8 +27,8 @@ import type {
 import { cn, formatRunRate } from "@/lib/utils";
 
 const DESKTOP_NAV_ITEMS: Array<{ id: DesktopNavTab; label: string }> = [
-  { id: "match", label: "Live Match" },
-  { id: "matches", label: "Feed" },
+  { id: "match", label: "Live" },
+  { id: "matches", label: "Matches" },
   { id: "leaderboard", label: "Leaderboard" },
 ];
 
@@ -53,6 +56,8 @@ export function TopNav({
   connectionState,
   matchStatus,
   currentUser,
+  authToken = null,
+  onUserUpdated,
   onOpenAuth,
   onSignOut,
 }: {
@@ -61,11 +66,15 @@ export function TopNav({
   connectionState: ConnectionState;
   matchStatus?: MatchMeta["status"];
   currentUser: PublicUser | null;
+  authToken?: string | null;
+  onUserUpdated?: (user: PublicUser) => void;
   onOpenAuth: () => void;
   onSignOut: () => void;
 }) {
-  const showConnectionBadge =
-    connectionState !== "live" || matchStatus === "live";
+  const [profileOpen, setProfileOpen] = useState(false);
+  // Show connection status in TopNav only when degraded (avoids duplicate LIVE badge)
+  const showConnectionBadge = connectionState !== "live";
+  void matchStatus;
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur-md">
@@ -115,16 +124,23 @@ export function TopNav({
             <ConnectionBadge state={connectionState} compact />
           )}
 
-          <ThemeToggle />
+          {!currentUser && <ThemeToggle />}
 
           {currentUser ? (
             <button
               type="button"
-              onClick={onSignOut}
-              title="Sign out"
+              data-profile-trigger
+              onClick={() => setProfileOpen((prev) => !prev)}
+              aria-expanded={profileOpen}
+              aria-label="Open profile menu"
               className="flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface pl-0.5 pr-2.5 text-xs font-semibold text-foreground transition-colors hover:border-border-strong hover:bg-surface-elevated"
             >
-              <Avatar name={currentUser.name} highlight className="h-7 w-7 text-[9px]" />
+              <Avatar
+                name={currentUser.name}
+                src={currentUser.image}
+                highlight
+                className="h-7 w-7 text-[9px]"
+              />
               <span className="hidden max-w-[76px] truncate sm:block">
                 {currentUser.name}
               </span>
@@ -142,6 +158,17 @@ export function TopNav({
           )}
         </div>
       </div>
+
+      {currentUser && profileOpen && (
+        <ProfileMenu
+          user={currentUser}
+          authToken={authToken}
+          open={profileOpen}
+          onClose={() => setProfileOpen(false)}
+          onUserUpdated={(updated) => onUserUpdated?.(updated)}
+          onSignOut={onSignOut}
+        />
+      )}
     </header>
   );
 }
@@ -200,13 +227,18 @@ export function MobileScoreStrip({
       >
         {/* Row 1: Team · Score · Overs + Expand Chevron */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-baseline gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <TeamFlag
+              code={innings.battingTeam.code}
+              name={innings.battingTeam.name}
+              size="sm"
+            />
             <span className="text-xs font-bold uppercase tracking-wider text-lime">
               {innings.battingTeam.code}
             </span>
-            <span className="score-display text-[34px] font-bold leading-[0.95] text-foreground">
+            <span className="score-display text-[32px] font-bold leading-[0.95] text-foreground">
               {innings.score.runs}
-              <span className="mx-0.5 text-[24px] font-semibold text-foreground-subtle">/</span>
+              <span className="mx-0.5 text-[22px] font-semibold text-foreground-subtle">/</span>
               {innings.score.wickets}
             </span>
             <span className="text-xs font-medium text-foreground-muted tabular-nums">
@@ -235,14 +267,13 @@ export function MobileScoreStrip({
                     ? "Pre-match"
                     : `CRR ${formatRunRate(innings.score.runRate)}`}
             </span>
-            <span
+            <IconChevronDown
+              size={15}
               className={cn(
-                "flex h-6 w-6 items-center justify-center rounded-full border border-foreground/[0.12] bg-foreground/[0.04] text-foreground-muted transition-transform duration-200",
+                "text-foreground-muted transition-transform duration-200",
                 expanded && "rotate-180"
               )}
-            >
-              <IconChevronDown size={14} />
-            </span>
+            />
           </div>
         </div>
 
@@ -344,12 +375,13 @@ export function MobileScoreStrip({
                       aria-selected={active}
                       onClick={() => onSelectInnings(inn.innings)}
                       className={cn(
-                        "rounded-md px-2.5 py-1 font-mono text-[10px] font-semibold transition-colors tabular-nums",
+                        "inline-flex items-center gap-1 rounded-md px-2 py-1 font-mono text-[10px] font-semibold transition-colors tabular-nums",
                         active
                           ? "bg-surface text-foreground shadow-xs"
                           : "text-foreground-muted"
                       )}
                     >
+                      <TeamFlag code={inn.battingTeam.code} size="xs" className="h-[11px] w-[16px]" />
                       {inn.battingTeam.code} {inn.score.runs}/{inn.score.wickets}
                     </button>
                   );
@@ -371,16 +403,17 @@ export function MobileScoreStrip({
   );
 }
 
-/* ─── Mobile Bottom Tab Bar — 4 icon-only tabs in transform-free fixed wrapper ─── */
+/* ─── Mobile Bottom Tab Bar — 4 labeled tabs in transform-free fixed wrapper ─── */
 const MOBILE_TABS: Array<{
   value: MobileNavTab;
   label: string;
+  shortLabel: string;
   icon: React.ReactNode;
 }> = [
-  { value: "feed", label: "Live", icon: <IconRadio size={20} /> },
-  { value: "predict", label: "Leaderboard", icon: <IconTrophy size={20} /> },
-  { value: "fans", label: "Fans", icon: <IconMessage size={20} /> },
-  { value: "ask", label: "Ask AI", icon: <IconSparkles size={20} /> },
+  { value: "feed", label: "Live", shortLabel: "Live", icon: <IconRadio size={18} /> },
+  { value: "predict", label: "Leaderboard", shortLabel: "Predict", icon: <IconTrophy size={18} /> },
+  { value: "fans", label: "Fans", shortLabel: "Chat", icon: <IconMessage size={18} /> },
+  { value: "ask", label: "Ask AI", shortLabel: "Ask", icon: <IconSparkles size={18} /> },
 ];
 
 export function MobileTabBar({
@@ -391,14 +424,15 @@ export function MobileTabBar({
   onChange: (next: MobileNavTab) => void;
 }) {
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-background via-background/85 to-transparent px-4 pt-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-background via-background/60 to-transparent px-4 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
       <nav
         aria-label="Mobile navigation"
-        className="pointer-events-auto w-full max-w-[290px] rounded-full border border-border-strong bg-surface-elevated shadow-[0_10px_30px_rgba(0,0,0,0.28)] ring-1 ring-foreground/[0.06]"
+        className="pointer-events-auto w-full max-w-[332px] rounded-full border border-border-strong bg-surface-elevated/95 shadow-[0_10px_28px_rgba(0,0,0,0.22)] ring-1 ring-foreground/[0.06] backdrop-blur-md"
       >
-        <ul className="grid grid-cols-4 items-center px-1.5 py-1.5">
+        <ul className="grid grid-cols-4 items-center px-1.5 py-1">
           {MOBILE_TABS.map((tab) => {
             const active = tab.value === value;
+            const isLiveActive = active && tab.value === "feed";
             return (
               <li key={tab.value}>
                 <button
@@ -408,14 +442,23 @@ export function MobileTabBar({
                   aria-current={active ? "page" : undefined}
                   title={tab.label}
                   className={cn(
-                    "mx-auto flex h-11 w-14 items-center justify-center rounded-full transition-colors duration-150",
+                    "mx-auto flex h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full transition-colors duration-150",
                     active
                       ? "bg-lime-soft text-lime ring-1 ring-lime-border"
                       : "text-foreground-muted hover:text-foreground"
                   )}
                 >
-                  {tab.icon}
-                  <span className="sr-only">{tab.label}</span>
+                  <span className={cn(isLiveActive && "text-wicket")}>
+                    {tab.icon}
+                  </span>
+                  <span
+                    className={cn(
+                      "text-[10px] font-semibold leading-none tracking-tight",
+                      isLiveActive && "text-wicket"
+                    )}
+                  >
+                    {tab.shortLabel}
+                  </span>
                 </button>
               </li>
             );

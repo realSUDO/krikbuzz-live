@@ -1014,8 +1014,9 @@ export class PostgresMatchRepository implements MatchRepository {
 
       if (!matchRow) return null;
 
-      // Clear match deliveries (cascades ai_commentary) & predictions so leaderboard resets fairly.
+      // Clear match deliveries (cascades ai_commentary), predictions, and chat so the new match starts clean.
       // Preserve ai_jobs so cumulative AI usage & spend telemetry stay honest in /admin.
+      await tx.delete(chatMessages).where(eq(chatMessages.matchId, matchId));
       await tx.delete(predictions).where(eq(predictions.matchId, matchId));
       await tx.delete(deliveries).where(eq(deliveries.matchId, matchId));
 

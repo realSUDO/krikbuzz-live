@@ -42,7 +42,7 @@ Core match accuracy and realtime reliability take precedence over AI features an
    - **AI Commentary:** One line per delivery using delivery data only, batched initially in groups of 3 (size or max-wait flush), async/non-blocking, persisted once (never regenerated on refresh).
    - **Ask the Match:** On-demand Q&A grounded in a bounded PostgreSQL context (never full history); refuses unsupported questions; never invents statistics.
    - **AI Cost Tracking:** Input/output tokens, queued/completed/failed jobs, estimated expenditure visible in admin dashboard.
-7. **M7 — Product Quality (15 pts):** Mobile-first **Broadcast Meets Editorial** UI (deep green-black, warm white, lime live accent, red for wickets/destructive, tabular numerals), loading/empty/error states, basic keyboard and screen-reader accessibility, contract & unit tests, docs, and clean commits.
+7. **M7 — Product Quality (15 pts):** Mobile-first **Dual-Theme Broadcast Editorial** UI (light daylight `#FAFBFD`/`#FFFFFF` with `#0F4C81` accent; blue-slate dark `#0F1419`/`#182028` with `#60A5FA` accent and `#34D399` live indicator; red strictly for wickets/destructive; tabular numerals), loading/empty/error states, basic keyboard and screen-reader accessibility, contract & unit tests, docs, and clean commits.
 
 ### Good-to-Have (`G1–G2`) & Bonus (`+30 pts`)
 
@@ -63,8 +63,8 @@ Core match accuracy and realtime reliability take precedence over AI features an
 
 ## 4. Visual Direction Summary
 
-**Broadcast Meets Editorial (`brief.md` §9):**
-- Deep green-black surfaces, warm white typography, restrained lime accent for live status/primary actions, red reserved for wickets/destructive states, tabular numerals for scores/stats.
+**Dual-Theme Broadcast Editorial (revised from `brief.md` §9):**
+- Light mode: `#FAFBFD` canvas, `#FFFFFF` surfaces, `#111827` type, `#0F4C81` deep slate-blue accent. Dark mode: unified blue-slate `#0F1419` canvas, `#182028` surfaces, `#F1F5F9` type, `#60A5FA` calm sky-blue accent, `#34D399` live indicator. Red is reserved strictly for wickets/destructive states, with tabular numerals for scores/stats.
 - **Desktop:** Top nav (`Logo`, `Match`, `Leaderboard`, `Sign in`), header/scoreboard, ball-by-ball feed, commentary, recent overs & scorecard, predictions, leaderboard, fan chat, Ask the Match.
 - **Mobile:** Priority order — (1) Scoreboard, (2) Recent deliveries, (3) Commentary, (4) Predictions, (5) Chat & Ask the Match. Compact tabs (`Feed | Scorecard | Fans | Ask`) with one-handed prediction submission.
 
@@ -88,7 +88,7 @@ Core match accuracy and realtime reliability take precedence over AI features an
 | **DEC-12** | Simulation modes: `AUTO` (starts on viewers, stops after 20 min idle), `ALWAYS` (continuous, ≥1 ball / 3 s for demo), `MANUAL` (dev default). | `brief.md` §7 |
 | **DEC-13** | Tech stack: pnpm + Turborepo, Next.js 16, Express 4, Drizzle, PostgreSQL, Better Auth, Valkey, AICredits, Serwist, Docker Compose, Caddy, GHCR, GitHub Actions, AWS EC2 (`t3a.medium`, `ap-south-1`, 30 GB gp3). | `brief.md` §5, §11 |
 | **DEC-14** | Evaluator REST & `/ws` contracts are preserved verbatim. | `brief.md` §12 |
-| **DEC-15** | Visual direction is **Broadcast Meets Editorial**. | `brief.md` §9 |
+| **DEC-15** | Visual direction is **Dual-Theme Broadcast Editorial** (daylight `#FAFBFD` + `#0F4C81` accent; blue-slate dark `#0F1419`/`#182028` + `#60A5FA` accent; revised from initial green-black baseline). | `brief.md` §9 (revised) |
 | **DEC-16** | Raw WebSocket (`ws`) frozen at `/ws` for evaluator compatibility (verified by spike). | Stage 1.5 spike |
 
 ---

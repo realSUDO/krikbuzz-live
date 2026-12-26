@@ -4,10 +4,9 @@
   color-scheme: light;
 
   /* ══════════════════════════════════════════════════════════════════
-     Stage 6.5 — Dual Theme (UQ-65-01)
-     Light: Whisper-soft pastel rainbow (airy, calm, zero nesting)
-     Dark (< lg): True OLED Green-Black with elevated tinted cards
-     Dark (>= lg): Softer Charcoal-Forest with elevated tinted cards
+     Dual-Theme Broadcast Editorial (Ratified in 00-constitution.md P11)
+     Light: Clean daylight surfaces (#FAFBFD / #FFFFFF) + #0F4C81 accent
+     Dark:  Unified blue-slate (#0F1419 / #182028) + #60A5FA sky accent
   ══════════════════════════════════════════════════════════════════ */
 
   /* ── Page surfaces (Light Mode) ── */
@@ -356,8 +355,35 @@ html[data-theme="dark"] {
   background-color: var(--live);
 }
 
+/* Subtle fade-in for newly arrived live deliveries */
+@keyframes kb-row-fade-in {
+  from { opacity: 0.35; }
+  to   { opacity: 1;    }
+}
+.kb-row-enter {
+  animation: kb-row-fade-in 260ms ease-out;
+}
+
+@keyframes kb-drawer-slide-in {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0);    }
+}
+.kb-drawer-in {
+  animation: kb-drawer-slide-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 180ms;
+    animation-timing-function: ease-out;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .kb-live-dot { animation: none; }
+  .kb-live-dot,
+  .kb-row-enter,
+  .kb-drawer-in { animation: none; }
   *, *::before, *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;

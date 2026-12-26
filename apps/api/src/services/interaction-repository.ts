@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
-import type {
-  ChatMessage,
-  LeaderboardEntry,
-  PredictionBucket,
-  PredictionInput,
-  PredictionRecord,
+import {
+  normalizeAvatarCode,
+  type ChatMessage,
+  type LeaderboardEntry,
+  type PredictionBucket,
+  type PredictionInput,
+  type PredictionRecord,
 } from '@krikbuzz/shared';
 import type { db as drizzleDb } from '../db/index.js';
 import {
@@ -112,6 +113,7 @@ export class PostgresInteractionRepository implements InteractionRepository {
           .select()
           .from(matches)
           .where(eq(matches.id, matchId))
+          .for('share')
           .limit(1);
 
         if (!matchRow) {
@@ -271,6 +273,7 @@ export class PostgresInteractionRepository implements InteractionRepository {
       .select({
         userId: users.id,
         name: users.name,
+        image: users.image,
         points: sql<number>`coalesce(sum(${predictions.pointsAwarded}), 0)::int`,
         exactHits: sql<number>`coalesce(sum(case when ${predictions.pointsAwarded} = 10 then 1 else 0 end), 0)::int`,
         predictionsCount: sql<number>`count(${predictions.id})::int`,
@@ -284,7 +287,7 @@ export class PostgresInteractionRepository implements InteractionRepository {
           sql`${predictions.settledAt} IS NOT NULL`,
         ),
       )
-      .groupBy(users.id, users.name)
+      .groupBy(users.id, users.name, users.image)
       .orderBy(
         desc(sql`coalesce(sum(${predictions.pointsAwarded}), 0)`),
         desc(
@@ -298,6 +301,7 @@ export class PostgresInteractionRepository implements InteractionRepository {
       rank: idx + 1,
       userId: row.userId,
       name: row.name,
+      image: normalizeAvatarCode(row.image ?? null) ?? null,
       points: Number(row.points),
       exactHits: Number(row.exactHits),
       predictionsCount: Number(row.predictionsCount),
@@ -352,8 +356,17 @@ export class PostgresInteractionRepository implements InteractionRepository {
 
     const safeLimit = Math.min(200, Math.max(1, limit));
     const rows = await this.db
-      .select()
+      .select({
+        id: chatMessages.id,
+        matchId: chatMessages.matchId,
+        userId: chatMessages.userId,
+        displayName: chatMessages.displayName,
+        text: chatMessages.text,
+        createdAt: chatMessages.createdAt,
+        image: users.image,
+      })
       .from(chatMessages)
+      .leftJoin(users, eq(chatMessages.userId, users.id))
       .where(eq(chatMessages.matchId, matchId))
       .orderBy(desc(chatMessages.createdAt))
       .limit(safeLimit);
@@ -363,6 +376,7 @@ export class PostgresInteractionRepository implements InteractionRepository {
       matchId: row.matchId,
       userId: row.userId,
       displayName: row.displayName,
+      image: normalizeAvatarCode(row.image ?? null) ?? null,
       text: row.text,
       createdAt: row.createdAt.toISOString(),
     }));

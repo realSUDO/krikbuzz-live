@@ -1,58 +1,87 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { IconMonitor, IconMoon, IconSun } from "@/components/ui/icons";
+import { IconMoon, IconSun } from "@/components/ui/icons";
 
-export type ThemePreference = "system" | "light" | "dark";
+export type ResolvedTheme = "light" | "dark";
 
 const THEME_STORAGE_KEY = "krikbuzz_theme";
-const ORDER: ThemePreference[] = ["system", "light", "dark"];
 
-function applyThemePreference(pref: ThemePreference) {
+function getSystemTheme(): ResolvedTheme {
+  if (typeof window === "undefined") return "light";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
+
+function applyTheme(theme: ResolvedTheme, animate = false) {
   if (typeof window === "undefined") return;
-  const resolved =
-    pref === "system"
-      ? window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light"
-      : pref;
-  document.documentElement.dataset.theme = resolved;
+  const root = document.documentElement;
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  ).matches;
+  const doc = document as Document & {
+    startViewTransition?: (cb: () => void) => unknown;
+  };
+
+  if (animate && !reducedMotion && typeof doc.startViewTransition === "function") {
+    doc.startViewTransition(() => {
+      root.dataset.theme = theme;
+    });
+    return;
+  }
+
+  root.dataset.theme = theme;
 }
 
 export function ThemeToggle() {
-  const [pref, setPref] = useState<ThemePreference>("system");
+  const [theme, setTheme] = useState<ResolvedTheme>("light");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => {
+      let resolved: ResolvedTheme = getSystemTheme();
       try {
         const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-        if (saved === "light" || saved === "dark" || saved === "system") {
-          setPref(saved);
-          applyThemePreference(saved);
-        } else {
-          applyThemePreference("system");
+        if (saved === "light" || saved === "dark") {
+          resolved = saved;
         }
       } catch {
-        applyThemePreference("system");
+        // Ignore storage errors (private browsing, etc.)
       }
+      setTheme(resolved);
+      applyTheme(resolved, false);
       setMounted(true);
     });
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
+  // Follow OS changes only when the user hasn't picked an explicit theme yet
   useEffect(() => {
-    if (!mounted || pref !== "system") return;
+    if (!mounted) return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => applyThemePreference("system");
+    const onChange = () => {
+      try {
+        const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+        if (saved === "light" || saved === "dark") return;
+      } catch {
+        // Ignore storage errors
+      }
+      const next = mq.matches ? "dark" : "light";
+      setTheme(next);
+      applyTheme(next, true);
+    };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
-  }, [mounted, pref]);
+  }, [mounted]);
 
-  function handleCycle() {
-    const next = ORDER[(ORDER.indexOf(pref) + 1) % ORDER.length] ?? "system";
-    setPref(next);
-    applyThemePreference(next);
+  function handleToggle() {
+    // Always flip the currently displayed theme cleanly on every single click
+    const current: ResolvedTheme =
+      document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    const next: ResolvedTheme = current === "dark" ? "light" : "dark";
+    setTheme(next);
+    applyTheme(next, true);
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch {
@@ -61,29 +90,19 @@ export function ThemeToggle() {
   }
 
   const label =
-    pref === "light"
-      ? "Theme: Light (switch to Dark)"
-      : pref === "dark"
-        ? "Theme: Dark (switch to System)"
-        : "Theme: System (switch to Light)";
+    theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
 
   return (
     <button
       type="button"
-      onClick={handleCycle}
+      onClick={handleToggle}
       aria-label={label}
-      title={
-        pref === "light"
-          ? "Light theme"
-          : pref === "dark"
-            ? "Dark theme"
-            : "System theme"
-      }
+      title={label}
       className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-foreground-muted transition-colors hover:border-border-strong hover:bg-surface-elevated hover:text-foreground"
     >
-      {!mounted || pref === "system" ? (
-        <IconMonitor size={14} />
-      ) : pref === "light" ? (
+      {!mounted ? (
+        <IconMoon size={14} className="opacity-60" />
+      ) : theme === "dark" ? (
         <IconSun size={14} />
       ) : (
         <IconMoon size={14} />

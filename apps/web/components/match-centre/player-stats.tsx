@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { SegmentedTabs } from "@/components/ui/tabs";
+import { TeamFlag } from "@/components/ui/team-flag";
 import {
   ListSkeleton,
   SectionEmpty,
@@ -47,12 +48,20 @@ export function PlayerStats({
       <div className="flex items-center gap-2">
         {embedded ? (
           <h3 className="inline-flex items-center gap-2 text-[13px] font-bold tracking-tight text-foreground">
-            <span aria-hidden="true" className="h-3 w-1 rounded-full bg-boundary" />
+            <TeamFlag
+              code={innings.battingTeam.code}
+              name={innings.battingTeam.name}
+              size="xs"
+            />
             Scorecard
           </h3>
         ) : (
           <div className="flex items-center gap-2">
-            <span aria-hidden="true" className="h-3.5 w-1 rounded-full bg-boundary" />
+            <TeamFlag
+              code={innings.battingTeam.code}
+              name={innings.battingTeam.name}
+              size="sm"
+            />
             <CardTitle>{innings.battingTeam.name} Scorecard</CardTitle>
           </div>
         )}

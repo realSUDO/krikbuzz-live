@@ -285,6 +285,6 @@ describe("Stage 6.5 Session 2 — Honesty Pass (Zero Mock Data & Derived Stats)"
     expect(queuedCards[0]?.isInteractive).toBe(false);
     expect(queuedCards[0]?.team1Score).toBeUndefined();
     expect(queuedCards[0]?.crr).toBeUndefined();
-    expect(queuedCards[0]?.statusLine).toBe("Up next in queue");
+    expect(queuedCards[0]?.statusLine).toBe("Up next");
   });
 });

@@ -1,7 +1,9 @@
+import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { IconChevronDown } from "@/components/ui/icons";
 import { PlayerStats } from "@/components/match-centre/player-stats";
+import { getMatchThumbnailSrc } from "@/lib/match-media";
 import type {
   ConnectionState,
   InningsSummary,
@@ -57,10 +59,32 @@ export function Scoreboard({
   const nonStriker = innings.batters.find((b) => b.isNonStriker);
   const bowler = innings.bowlers.find((b) => b.isCurrent);
 
+  const stadiumSrc = getMatchThumbnailSrc(match.venue);
+
   const content = (
     <>
-      <div className="p-4 sm:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+      <div className="relative overflow-hidden p-3.5 sm:p-5">
+        {/* Subtle ambient stadium backdrop faded from the right so text contrast stays crisp */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-[68%] overflow-hidden sm:w-[55%]"
+          style={{
+            WebkitMaskImage:
+              "linear-gradient(to left, rgba(0,0,0,0.24), rgba(0,0,0,0.1) 52%, transparent)",
+            maskImage:
+              "linear-gradient(to left, rgba(0,0,0,0.24), rgba(0,0,0,0.1) 52%, transparent)",
+          }}
+        >
+          <Image
+            src={stadiumSrc}
+            alt=""
+            fill
+            sizes="(min-width: 1024px) 520px, 280px"
+            className="object-cover"
+          />
+        </div>
+
+        <div className="relative flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
           {/* Dominant Primary Score */}
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-2">
@@ -90,30 +114,37 @@ export function Scoreboard({
               </div>
 
               {onToggleScorecard && (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-foreground/[0.12] bg-foreground/[0.04] text-foreground-muted transition-transform duration-200 lg:hidden",
-                    scorecardExpanded && "rotate-180"
-                  )}
+                <button
+                  type="button"
+                  onClick={onToggleScorecard}
+                  aria-expanded={scorecardExpanded}
+                  aria-controls="live-mobile-scorecard-drawer"
+                  aria-label={scorecardExpanded ? "Hide scorecard" : "Show scorecard"}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-foreground-muted transition-colors hover:bg-foreground/[0.06] hover:text-foreground lg:hidden"
                 >
-                  <IconChevronDown size={14} />
-                </span>
+                  <IconChevronDown
+                    size={16}
+                    className={cn(
+                      "transition-transform duration-200",
+                      scorecardExpanded && "rotate-180"
+                    )}
+                  />
+                </button>
               )}
             </div>
 
-            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 tabular-nums">
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums">
               <span
                 aria-label={`${innings.battingTeam.name} score ${innings.score.runs} for ${innings.score.wickets}`}
-                className="score-display text-[56px] font-bold leading-[0.95] text-foreground sm:text-[66px]"
+                className="score-display text-[44px] font-bold leading-[0.95] text-foreground sm:text-[66px]"
               >
                 {innings.score.runs}
-                <span className="mx-0.5 text-[42px] font-semibold text-foreground-subtle sm:text-[50px]">
+                <span className="mx-0.5 text-[34px] font-semibold text-foreground-subtle sm:text-[50px]">
                   /
                 </span>
                 {innings.score.wickets}
               </span>
-              <span className="text-[15px] font-medium text-foreground-muted tabular-nums sm:text-base">
+              <span className="text-[14px] font-medium text-foreground-muted tabular-nums sm:text-base">
                 ({innings.score.overs} ov)
               </span>
             </div>
@@ -257,26 +288,27 @@ export function Scoreboard({
         </div>
       </div>
 
-      {/* Crease Strip — flat hairline row directly on pastel sky */}
+      {/* Crease Strip — compact 2-up batters on mobile, 3-col on desktop */}
       {innings.innings === match.currentInnings &&
         (striker || nonStriker || bowler) && (
-          <div className="grid divide-y divide-hairline border-t border-hairline bg-foreground/[0.025] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="grid grid-cols-2 divide-x divide-hairline border-t border-hairline bg-foreground/[0.025] sm:grid-cols-3">
             {striker && (
-              <div className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs tabular-nums">
-                <div className="flex min-w-0 items-center gap-2">
+              <div className="flex items-center justify-between gap-1.5 px-3 py-2 text-xs tabular-nums sm:px-4 sm:py-2.5">
+                <div className="flex min-w-0 items-center gap-1.5">
                   <span
                     aria-label="On strike"
                     className="h-2 w-2 shrink-0 rounded-full bg-live"
                   />
                   <span className="truncate font-bold text-foreground">
-                    {striker.name}*
+                    <span className="sm:hidden">{striker.name.split(" ").pop()}*</span>
+                    <span className="hidden sm:inline">{striker.name}*</span>
                   </span>
                 </div>
                 <div className="flex shrink-0 items-baseline gap-1.5">
-                  <span className="font-mono text-[13px] font-bold text-foreground">
+                  <span className="font-mono text-[12.5px] font-bold text-foreground sm:text-[13px]">
                     {striker.runs}({striker.balls})
                   </span>
-                  <span className="font-mono text-[10px] text-foreground-subtle">
+                  <span className="hidden font-mono text-[10px] text-foreground-subtle sm:inline">
                     SR {formatStrikeRate(striker.runs, striker.balls)}
                   </span>
                 </div>
@@ -284,15 +316,16 @@ export function Scoreboard({
             )}
 
             {nonStriker && (
-              <div className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs tabular-nums">
+              <div className="flex items-center justify-between gap-1.5 px-3 py-2 text-xs tabular-nums sm:px-4 sm:py-2.5">
                 <span className="truncate font-medium text-foreground-muted">
-                  {nonStriker.name}
+                  <span className="sm:hidden">{nonStriker.name.split(" ").pop()}</span>
+                  <span className="hidden sm:inline">{nonStriker.name}</span>
                 </span>
                 <div className="flex shrink-0 items-baseline gap-1.5">
-                  <span className="font-mono text-[13px] font-semibold text-foreground">
+                  <span className="font-mono text-[12.5px] font-semibold text-foreground sm:text-[13px]">
                     {nonStriker.runs}({nonStriker.balls})
                   </span>
-                  <span className="font-mono text-[10px] text-foreground-subtle">
+                  <span className="hidden font-mono text-[10px] text-foreground-subtle sm:inline">
                     SR {formatStrikeRate(nonStriker.runs, nonStriker.balls)}
                   </span>
                 </div>
@@ -300,7 +333,7 @@ export function Scoreboard({
             )}
 
             {bowler && (
-              <div className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs tabular-nums">
+              <div className="col-span-2 flex items-center justify-between gap-2 border-t border-hairline px-3 py-1.5 text-xs tabular-nums sm:col-span-1 sm:border-t-0 sm:px-4 sm:py-2.5">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="font-mono text-[10px] font-bold uppercase text-foreground-subtle">
                     Bowl
@@ -310,7 +343,7 @@ export function Scoreboard({
                   </span>
                 </div>
                 <div className="flex shrink-0 items-baseline gap-1.5">
-                  <span className="font-mono text-[13px] font-bold text-foreground">
+                  <span className="font-mono text-[12.5px] font-bold text-foreground sm:text-[13px]">
                     {bowler.wickets}-{bowler.runs}
                   </span>
                   <span
@@ -338,19 +371,11 @@ export function Scoreboard({
 
   return (
     <Card tone="sky" className="overflow-hidden">
-      <button
-        type="button"
-        onClick={onToggleScorecard}
-        aria-expanded={scorecardExpanded}
-        aria-label={scorecardExpanded ? "Hide full scorecard" : "Show full scorecard"}
-        className="block w-full text-left lg:pointer-events-none"
-      >
-        {content}
-      </button>
+      {content}
 
-      {/* Expands seamlessly inside the same live match card on mobile */}
+      {/* Expands cleanly inside the same live match card on mobile via explicit Scorecard button */}
       {scorecardExpanded && (
-        <div className="border-t border-hairline lg:hidden">
+        <div id="live-mobile-scorecard-drawer" className="border-t border-hairline lg:hidden">
           <PlayerStats
             innings={innings}
             viewState={viewState}
