@@ -1,6 +1,6 @@
 # Stage 6 — PWA & Production Deployment Plan (Mini-Steps)
 
-**Status:** Approved Baseline (v1.0) — In Progress  
+**Status:** Complete (v1.0) — Deployed Live on AWS EC2 (`t3.small` + 2 GiB swap)  
 **Date:** 2026-12-26  
 **Spec Reference:** [`spec.md`](./spec.md)  
 **Target Workspaces:** `apps/web`, `apps/api`, `.github/workflows/`, root deployment files
