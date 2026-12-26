@@ -22,20 +22,21 @@ on:
       force_web:
         description: "Force rebuild & push web image"
         type: boolean
-        default: false
+        default: true
       force_api:
         description: "Force rebuild & push api/worker image"
         type: boolean
-        default: false
+        default: true
       force_deploy:
         description: "Force deploy to EC2"
         type: boolean
-        default: false
+        default: true
 
-# Cancel stale CI runs when a newer commit is pushed to the same branch/PR.
+# Cancel stale PR CI runs on new pushes, but never cancel an in-flight main build/deploy
+# (cancelling mid-deploy or skipping paths from an earlier cancelled commit causes web/api drift).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   REGISTRY: ghcr.io
@@ -68,7 +69,7 @@ jobs:
 
       - name: Check changed paths
         id: filter
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@v3
         with:
           filters: |
@@ -104,6 +105,13 @@ jobs:
             echo "api=${{ inputs.force_api }}" >> "$GITHUB_OUTPUT"
             echo "tests=false" >> "$GITHUB_OUTPUT"
             echo "infra=${{ inputs.force_deploy }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            # Always verify, build & deploy both web and api on main pushes
+            # so cancelled runs or cross-app changes can never leave prod skewed.
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "api=true" >> "$GITHUB_OUTPUT"
+            echo "tests=true" >> "$GITHUB_OUTPUT"
+            echo "infra=false" >> "$GITHUB_OUTPUT"
           else
             echo "web=${{ steps.filter.outputs.web }}" >> "$GITHUB_OUTPUT"
             echo "api=${{ steps.filter.outputs.api }}" >> "$GITHUB_OUTPUT"
@@ -349,4 +357,5 @@ jobs:
 
             echo "Health check failed after 90s!"
             docker compose -f docker-compose.prod.yml ps
+            docker compose -f docker-compose.prod.yml logs --tail 40 api web worker
             exit 1

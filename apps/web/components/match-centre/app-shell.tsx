@@ -16,7 +16,7 @@ import { PlayerStats } from "@/components/match-centre/player-stats";
 import { AnimatePresence, motion } from "framer-motion";
 import { ProfileMenu } from "@/components/match-centre/profile-menu";
 import { StretchPill } from "@/components/ui/stretch-pill";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SPRING_PILL } from "@/lib/motion";
 import type {
   ConnectionState,
@@ -482,12 +482,77 @@ export function MobileTabBar({
   onChange: (next: MobileNavTab) => void;
 }) {
   const navListRef = useRef<HTMLUListElement | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const lastScrollYRef = useRef(0);
+
+  // Always reveal the tab bar when switching tabs
+  useEffect(() => {
+    queueMicrotask(() => {
+      setHidden(false);
+      lastScrollYRef.current = typeof window !== "undefined" ? window.scrollY : 0;
+    });
+  }, [value]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    lastScrollYRef.current = window.scrollY;
+
+    let rafId: number | null = null;
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const currY = window.scrollY;
+        const delta = currY - lastScrollYRef.current;
+
+        if (currY < 48) {
+          setHidden(false);
+          lastScrollYRef.current = currY;
+          return;
+        }
+
+        if (delta > 16) {
+          setHidden(true);
+          lastScrollYRef.current = currY;
+        } else if (delta < -12) {
+          setHidden(false);
+          lastScrollYRef.current = currY;
+        }
+      });
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-background via-background/60 to-transparent px-4 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-      <nav
+    <div
+      className={cn(
+        "pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-background via-background/60 to-transparent px-3 pt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-opacity duration-300 lg:hidden",
+        hidden ? "opacity-0" : "opacity-100"
+      )}
+    >
+      <motion.nav
         aria-label="Mobile navigation"
-        className="pointer-events-auto w-full max-w-[332px] rounded-full border border-border-strong bg-surface-elevated/95 shadow-[0_10px_28px_rgba(0,0,0,0.22)] ring-1 ring-foreground/[0.06] backdrop-blur-md"
+        aria-hidden={hidden || undefined}
+        inert={hidden || undefined}
+        initial={false}
+        animate={{
+          y: hidden ? 110 : 0,
+          opacity: hidden ? 0 : 1,
+        }}
+        transition={{
+          y: { duration: 0.42, ease: [0.22, 1, 0.36, 1] },
+          opacity: { duration: 0.34, ease: "easeOut" },
+        }}
+        style={{ willChange: "transform, opacity" }}
+        className={cn(
+          "w-full max-w-[364px] rounded-full border border-border-strong bg-surface-elevated/95 shadow-[0_10px_28px_rgba(0,0,0,0.22)] ring-1 ring-foreground/[0.06] backdrop-blur-md",
+          hidden ? "pointer-events-none" : "pointer-events-auto"
+        )}
       >
         <ul
           ref={navListRef}
@@ -539,7 +604,7 @@ export function MobileTabBar({
             );
           })}
         </ul>
-      </nav>
+      </motion.nav>
     </div>
   );
 }
