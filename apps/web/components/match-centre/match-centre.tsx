@@ -105,31 +105,33 @@ export function MatchCentre() {
     (isApiLive ? liveMatch.connectionState : "live");
   const displayedBalls = isApiLive ? liveMatch.liveBalls : balls;
 
-  // Restore saved bearer session on reload when API is live
+  // Restore saved bearer session on reload when API is live (never wipe token while offline)
   useEffect(() => {
-    if (!isApiLive || typeof window === "undefined") return;
+    if (!isApiLive || connectionState === "offline" || typeof window === "undefined") {
+      return;
+    }
     const saved = window.localStorage.getItem(AUTH_TOKEN_KEY);
     if (!saved) return;
     void fetchCurrentUser(saved).then((res) => {
       if (res.ok) {
         setAuthToken(saved);
         setCurrentUser(res.data.user);
-      } else {
+      } else if (res.status === 401) {
         window.localStorage.removeItem(AUTH_TOKEN_KEY);
       }
     });
-  }, [isApiLive]);
+  }, [isApiLive, connectionState]);
 
-  // Fetch initial chat history & leaderboard when API is live
+  // Fetch initial chat history & leaderboard when API is live & reachable
   useEffect(() => {
-    if (!isApiLive) return;
+    if (!isApiLive || connectionState === "offline") return;
     void fetchLeaderboard(MOCK_DATASET.match.id).then((res) => {
       if (res.ok) setLiveLeaderboard(res.data);
     });
     void fetchChatHistory(MOCK_DATASET.match.id, 50).then((res) => {
       if (res.ok) setChatMessages(res.data.messages);
     });
-  }, [isApiLive, liveMatch.leaderboardVersion]);
+  }, [isApiLive, connectionState, liveMatch.leaderboardVersion]);
 
   // Derive merged chat stream cleanly (avoids setState in effect)
   const effectiveChatMessages = useMemo(() => {

@@ -49,6 +49,22 @@ export function AdminDashboard() {
   const [intervalMs, setIntervalMs] = useState<number>(2500);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [isOffline, setIsOffline] = useState(false);
+
+  // Track browser connectivity so admin controls pause cleanly offline
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sync = () => {
+      setIsOffline(navigator.onLine === false);
+    };
+    sync();
+    window.addEventListener("offline", sync);
+    window.addEventListener("online", sync);
+    return () => {
+      window.removeEventListener("offline", sync);
+      window.removeEventListener("online", sync);
+    };
+  }, []);
 
   // Restore saved session on mount
   useEffect(() => {
@@ -67,12 +83,21 @@ export function AdminDashboard() {
       };
     }
 
+    if (isOffline) {
+      queueMicrotask(() => {
+        if (!cancelled) setCheckingSession(false);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
     void fetchCurrentUser(saved).then((res) => {
       if (cancelled) return;
       if (res.ok) {
         setAuthToken(saved);
         setCurrentUser(res.data.user);
-      } else {
+      } else if (res.status === 401) {
         window.localStorage.removeItem(AUTH_TOKEN_KEY);
       }
       setCheckingSession(false);
@@ -81,7 +106,7 @@ export function AdminDashboard() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isOffline]);
 
   const refreshStatus = useCallback(async (token: string) => {
     const res = await fetchAdminStatus(DEFAULT_MATCH_ID, token);
@@ -94,9 +119,9 @@ export function AdminDashboard() {
     }
   }, []);
 
-  // Poll admin telemetry every 3 seconds when signed in as admin
+  // Poll admin telemetry every 3 seconds when signed in as admin and online
   useEffect(() => {
-    if (!authToken || currentUser?.role !== "admin") return;
+    if (!authToken || currentUser?.role !== "admin" || isOffline) return;
     let cancelled = false;
 
     const poll = () => {
@@ -117,7 +142,7 @@ export function AdminDashboard() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [authToken, currentUser]);
+  }, [authToken, currentUser, isOffline]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -224,6 +249,18 @@ export function AdminDashboard() {
         id="main-content"
         className="mx-auto w-full max-w-[1200px] space-y-5 px-4 py-6 sm:px-6"
       >
+        {isOffline && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-xl border border-border-strong bg-surface-elevated px-4 py-3 text-xs text-foreground shadow-sm"
+          >
+            <p className="font-semibold">Offline — admin controls paused</p>
+            <p className="mt-0.5 text-foreground-muted">
+              Reconnect to view live telemetry or change simulation settings.
+            </p>
+          </div>
+        )}
         {checkingSession ? (
           <Card tone="sky" className="p-6 text-sm text-foreground-muted">
             Checking session…
@@ -293,9 +330,13 @@ export function AdminDashboard() {
                   variant="primary"
                   size="lg"
                   className="w-full"
-                  disabled={loggingIn}
+                  disabled={loggingIn || isOffline}
                 >
-                  {loggingIn ? "Signing in…" : "Sign in to Admin Console"}
+                  {isOffline
+                    ? "Offline — cannot sign in"
+                    : loggingIn
+                      ? "Signing in…"
+                      : "Sign in to Admin Console"}
                 </Button>
               </form>
             </Card>
@@ -428,7 +469,7 @@ export function AdminDashboard() {
                     <Button
                       variant="primary"
                       size="lg"
-                      disabled={busy || Boolean(status?.simulation.isRunning)}
+                      disabled={busy || isOffline || Boolean(status?.simulation.isRunning)}
                       onClick={() => void runAction("start")}
                     >
                       Start Simulator
@@ -436,7 +477,7 @@ export function AdminDashboard() {
                     <Button
                       variant="outline"
                       size="lg"
-                      disabled={busy || !status?.simulation.isRunning}
+                      disabled={busy || isOffline || !status?.simulation.isRunning}
                       onClick={() => void runAction("stop")}
                     >
                       Stop Simulator
@@ -445,7 +486,7 @@ export function AdminDashboard() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold text-foreground-muted">
-                      Mode:
+                      Saved Default Mode:
                     </span>
                     {(["MANUAL", "AUTO", "ALWAYS"] as SimulationMode[]).map(
                       (mode) => (
@@ -457,7 +498,7 @@ export function AdminDashboard() {
                               ? "primary"
                               : "outline"
                           }
-                          disabled={busy}
+                          disabled={busy || isOffline}
                           onClick={() => void runAction("set_mode", mode)}
                         >
                           {mode}
@@ -478,7 +519,7 @@ export function AdminDashboard() {
                         <button
                           key={ms}
                           type="button"
-                          disabled={busy}
+                          disabled={busy || isOffline}
                           onClick={() => {
                             setIntervalMs(ms);
                             if (status?.simulation.mode) {

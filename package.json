@@ -17,6 +17,7 @@
     "test:stage3": "vitest run tests/stage-3-live-match-engine",
     "test:stage4": "vitest run tests/stage-4-auth-and-interaction",
     "test:stage5": "vitest run tests/stage-5-ai-integration",
+    "test:stage6": "vitest run tests/stage-6-pwa-and-deployment",
     "eval:ai": "pnpm --filter @krikbuzz/api exec tsx src/ai/evals/run-eval.ts",
     "test:coverage": "vitest run --coverage",
     "setup:env": "node scripts/setup-env.js"

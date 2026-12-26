@@ -13,6 +13,11 @@ import {
   mapBallEventToDetail,
   mergeUniqueSortedBalls,
 } from "@/lib/live-match-client";
+import {
+  buildCachedMatchSnapshot,
+  readCachedMatchSnapshot,
+  writeCachedMatchSnapshot,
+} from "@/lib/offline-match-cache";
 
 export type LiveMatchHookResult = {
   source: "mock" | "api";
@@ -28,6 +33,7 @@ export type LiveMatchHookResult = {
 };
 
 const MAX_RECONNECT_DELAY_MS = 15_000;
+const CACHE_WRITE_THROTTLE_MS = 1_500;
 
 export function useLiveMatch(
   matchId: string,
@@ -45,8 +51,12 @@ export function useLiveMatch(
   const [reconnectToken, setReconnectToken] = useState(0);
 
   const lastSeqRef = useRef(0);
+  const detailRef = useRef<MatchDetailResponse | null>(null);
+  const liveBallsRef = useRef<BallDetail[]>([]);
   const retryAttemptRef = useRef(0);
   const mountedRef = useRef(true);
+  const cacheDirtyRef = useRef(false);
+  const cacheTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const reconnect = useCallback(() => {
     retryAttemptRef.current = 0;
@@ -63,15 +73,68 @@ export function useLiveMatch(
     let cancelled = false;
     const controller = new AbortController();
 
+    const flushCache = (savedAt?: string) => {
+      if (cacheTimerRef.current) {
+        clearTimeout(cacheTimerRef.current);
+        cacheTimerRef.current = null;
+      }
+      const currentDetail = detailRef.current;
+      if (!currentDetail) return;
+      cacheDirtyRef.current = false;
+      writeCachedMatchSnapshot(
+        buildCachedMatchSnapshot({
+          matchId,
+          detail: currentDetail,
+          balls: liveBallsRef.current,
+          lastSeq: lastSeqRef.current,
+          savedAt,
+        })
+      );
+    };
+
+    const scheduleCacheFlush = () => {
+      cacheDirtyRef.current = true;
+      if (cacheTimerRef.current) return;
+      cacheTimerRef.current = setTimeout(() => {
+        cacheTimerRef.current = null;
+        if (cacheDirtyRef.current) {
+          flushCache();
+        }
+      }, CACHE_WRITE_THROTTLE_MS);
+    };
+
+    const hydrateFromCache = (targetState: ConnectionState): boolean => {
+      const cached = readCachedMatchSnapshot(matchId);
+      if (!cached || cancelled || !mountedRef.current) return false;
+      detailRef.current = cached.detail;
+      liveBallsRef.current = cached.balls;
+      lastSeqRef.current = cached.lastSeq;
+      setDetail(cached.detail);
+      setLiveBalls(cached.balls);
+      setLastSeq(cached.lastSeq);
+      setLastSyncedAt(cached.savedAt);
+      setSource("api");
+      setConnectionState(targetState);
+      return true;
+    };
+
     const refreshSnapshot = async () => {
       try {
         const snap = await fetchMatchDetail(matchId, controller.signal);
-        if (cancelled || !mountedRef.current) return;
+        if (cancelled || !mountedRef.current) return null;
+        detailRef.current = snap;
         setDetail(snap);
         setSource("api");
+
+        const mergedBalls =
+          snap.recentBalls.length > 0
+            ? mergeUniqueSortedBalls(liveBallsRef.current, snap.recentBalls)
+            : liveBallsRef.current;
+        liveBallsRef.current = mergedBalls;
         if (snap.recentBalls.length > 0) {
-          setLiveBalls((prev) => mergeUniqueSortedBalls(prev, snap.recentBalls));
+          setLiveBalls(mergedBalls);
         }
+
         const highestSeq = Math.max(
           lastSeqRef.current,
           snap.match.lastSeq,
@@ -79,10 +142,13 @@ export function useLiveMatch(
         );
         lastSeqRef.current = highestSeq;
         setLastSeq(highestSeq);
-        setLastSyncedAt(
+
+        const syncedAt =
           snap.recentBalls[snap.recentBalls.length - 1]?.createdAt ??
-            snap.match.updatedAt
-        );
+          snap.match.updatedAt;
+        setLastSyncedAt(syncedAt);
+
+        flushCache(syncedAt);
         return snap;
       } catch {
         return null;
@@ -120,10 +186,14 @@ export function useLiveMatch(
 
         if (frame.type === "ball") {
           const detailBall = mapBallEventToDetail(frame);
-          setLiveBalls((prev) => {
-            if (prev.some((b) => b.seq === detailBall.seq)) return prev;
-            return [...prev, detailBall].sort((a, b) => a.seq - b.seq);
-          });
+          const nextBalls = liveBallsRef.current.some(
+            (b) => b.seq === detailBall.seq
+          )
+            ? liveBallsRef.current
+            : [...liveBallsRef.current, detailBall].sort((a, b) => a.seq - b.seq);
+          liveBallsRef.current = nextBalls;
+          setLiveBalls(nextBalls);
+
           if (frame.seq > lastSeqRef.current) {
             lastSeqRef.current = frame.seq;
             setLastSeq(frame.seq);
@@ -132,15 +202,17 @@ export function useLiveMatch(
           setLatestAnnouncement(
             `Ball ${frame.over - 1}.${frame.ballInOver}: ${frame.displayLabel}. Score ${frame.score.runs} for ${frame.score.wickets}.`
           );
+          scheduleCacheFlush();
           return;
         }
 
         if (frame.type === "commentary") {
-          setLiveBalls((prev) =>
-            prev.map((b) =>
-              b.seq === frame.seq ? { ...b, commentary: frame.line } : b
-            )
+          const nextBalls = liveBallsRef.current.map((b) =>
+            b.seq === frame.seq ? { ...b, commentary: frame.line } : b
           );
+          liveBallsRef.current = nextBalls;
+          setLiveBalls(nextBalls);
+          scheduleCacheFlush();
           return;
         }
 
@@ -182,6 +254,7 @@ export function useLiveMatch(
       ws.onclose = () => {
         if (cancelled) return;
         if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          flushCache();
           setConnectionState("offline");
           return;
         }
@@ -189,10 +262,7 @@ export function useLiveMatch(
         setConnectionState("reconnecting");
         const attempt = retryAttemptRef.current;
         retryAttemptRef.current += 1;
-        const delay = Math.min(
-          1000 * 2 ** attempt,
-          MAX_RECONNECT_DELAY_MS
-        );
+        const delay = Math.min(1000 * 2 ** attempt, MAX_RECONNECT_DELAY_MS);
         retryTimer = setTimeout(() => {
           void (async () => {
             // REST catch-up as defense in depth before opening replayed WS
@@ -203,14 +273,18 @@ export function useLiveMatch(
                 controller.signal
               );
               if (!cancelled && replay.balls.length > 0) {
-                setLiveBalls((prev) =>
-                  mergeUniqueSortedBalls(prev, replay.balls)
+                const merged = mergeUniqueSortedBalls(
+                  liveBallsRef.current,
+                  replay.balls
                 );
+                liveBallsRef.current = merged;
+                setLiveBalls(merged);
                 const maxSeq = replay.balls[replay.balls.length - 1]!.seq;
                 if (maxSeq > lastSeqRef.current) {
                   lastSeqRef.current = maxSeq;
                   setLastSeq(maxSeq);
                 }
+                flushCache();
               }
             } catch {
               // Rely on WS reconnect replay if REST catch-up is unavailable
@@ -222,6 +296,7 @@ export function useLiveMatch(
     };
 
     const handleOffline = () => {
+      flushCache();
       setConnectionState("offline");
       socket?.close();
     };
@@ -230,31 +305,78 @@ export function useLiveMatch(
       retryAttemptRef.current = 0;
       setConnectionState("reconnecting");
       void refreshSnapshot().then((snap) => {
-        if (snap && !cancelled) {
+        if (cancelled) return;
+        if (snap) {
+          connectSocket(lastSeqRef.current);
+          return;
+        }
+        // Still unreachable — keep cached snapshot visible and keep trying WS
+        if (detailRef.current) {
           connectSocket(lastSeqRef.current);
         }
       });
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden" && cacheDirtyRef.current) {
+        flushCache();
+      }
+    };
+
+    const handlePageHide = () => {
+      if (cacheDirtyRef.current) {
+        flushCache();
+      }
+    };
+
     window.addEventListener("offline", handleOffline);
     window.addEventListener("online", handleOnline);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pagehide", handlePageHide);
 
-    void refreshSnapshot().then((snap) => {
-      if (cancelled || !snap) {
-        // Backend API not running/reachable — stay gracefully on Stage 2 mock dataset
+    const isInitiallyOffline =
+      typeof navigator !== "undefined" && navigator.onLine === false;
+
+    if (isInitiallyOffline) {
+      if (!hydrateFromCache("offline")) {
+        setConnectionState("offline");
         setSource("mock");
-        return;
       }
-      connectSocket(lastSeqRef.current);
-    });
+    } else {
+      void refreshSnapshot().then((snap) => {
+        if (cancelled) return;
+        if (snap) {
+          connectSocket(lastSeqRef.current);
+          return;
+        }
+        // If API is unreachable, prefer real cached snapshot over silent mock fallback.
+        const hydrated = hydrateFromCache(
+          typeof navigator !== "undefined" && navigator.onLine === false
+            ? "offline"
+            : "reconnecting"
+        );
+        if (!hydrated) {
+          setSource("mock");
+        }
+      });
+    }
 
     return () => {
       cancelled = true;
       mountedRef.current = false;
+      if (cacheDirtyRef.current) {
+        flushCache();
+      }
+      if (cacheTimerRef.current) {
+        clearTimeout(cacheTimerRef.current);
+        cacheTimerRef.current = null;
+      }
       controller.abort();
       if (retryTimer) clearTimeout(retryTimer);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("online", handleOnline);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pagehide", handlePageHide);
       socket?.close();
     };
   }, [matchId, enabled, reconnectToken]);
