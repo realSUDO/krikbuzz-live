@@ -1,7 +1,7 @@
 import type { CommentaryEvent } from '@krikbuzz/shared';
 import { getMatchChannel, type EventBus } from '../realtime/pubsub.js';
 import type { AiRepository } from '../services/ai-repository.js';
-import { getErrorAttempts } from './gateway.js';
+import { AiSchemaError, getErrorAttempts } from './gateway.js';
 import type {
   CommentaryAgent,
   CommentaryContext,
@@ -195,6 +195,55 @@ export class CommentaryWorker {
           if (retry < this.maxRetries && this.retryDelayMs > 0) {
             await sleep(this.retryDelayMs * (retry + 1));
           }
+        }
+      }
+
+      if (!result && agentInput.length > 1 && lastErr instanceof AiSchemaError) {
+        // Small fast models occasionally drop items from a multi-ball JSON array;
+        // fall back to 1-ball calls so deliveries still get commentary instead of failing the batch.
+        const singleCommentaries: Array<{ seq: number; line: string }> = [];
+        let totalIn = 0;
+        let totalCached = 0;
+        let totalOut = 0;
+        let totalReasoning = 0;
+        let totalCost = 0;
+        let totalLatency = 0;
+        let totalAttempts = 0;
+        let modelUsed = '';
+        let lastFinishReason: string | null = null;
+
+        for (const single of agentInput) {
+          try {
+            const singleRes = await this.agent.generateBatch([single], context);
+            totalAttempts += Math.max(1, singleRes.attempts ?? 1);
+            totalIn += singleRes.inputTokens;
+            totalCached += singleRes.cachedInputTokens;
+            totalOut += singleRes.outputTokens;
+            totalReasoning += singleRes.reasoningTokens;
+            totalCost += singleRes.estimatedCostUsd;
+            totalLatency += singleRes.latencyMs;
+            if (!modelUsed) modelUsed = singleRes.model;
+            lastFinishReason = singleRes.finishReason;
+            singleCommentaries.push(...singleRes.data.commentaries);
+          } catch {
+            // Skip individual failed delivery without dropping the rest of the batch
+          }
+        }
+
+        if (singleCommentaries.length > 0) {
+          result = {
+            data: { commentaries: singleCommentaries },
+            model: modelUsed || 'fallback-single',
+            inputTokens: totalIn,
+            cachedInputTokens: totalCached,
+            outputTokens: totalOut,
+            reasoningTokens: totalReasoning,
+            estimatedCostUsd: totalCost,
+            attempts: Math.max(attempts, totalAttempts),
+            latencyMs: totalLatency,
+            finishReason: lastFinishReason,
+            rawUsage: {},
+          };
         }
       }
 
