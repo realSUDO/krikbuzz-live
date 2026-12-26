@@ -1,6 +1,6 @@
 # Stage 6 — PWA & Production Deployment Specification
 
-**Status:** Approved Baseline (v1.0)  
+**Status:** Implemented & Deployed Live (v1.1)  
 **Date:** 2026-12-26  
 **Phase:** Stage 6 — PWA and Deployment  
 **Scope:** Installable PWA foundation, offline scorecard caching and recovery rules, production container topology (including the `worker` container decision), AWS EC2 infrastructure, CI/CD, and HTTPS routing.  
@@ -170,3 +170,18 @@ Matches `specs/03-architecture/testing-and-deployment.md` and Constitution **P13
 3. **Production `SIMULATION_MODE`:** **Confirmed — `AUTO` default** on initial seed; **`/admin` remains enabled in production** (protected by seeded admin credentials) so the operator can switch/save `MANUAL` / `AUTO` / `ALWAYS` in PostgreSQL anytime without SSH or redeploying.
 4. **Serwist bundler choice (`DEC-06-02`):** **Confirmed — Option A (`@serwist/turbopack`)** first, falling back to `@serwist/next` (`--webpack`) only if incompatible with `next@16.5.3` + `cacheComponents`.
 5. **Domain name:** Operator owns a custom domain — exact hostname will be configured in Mini-Step 8 (DNS `A` record → EC2 Elastic IP + Caddy auto-HTTPS).
+
+---
+
+## 8. Post-Deploy Enhancements (v1.1 — 2026-12-26)
+
+1. **Completed-match lifecycle fix & demo continuity (`6c37b62`):**
+   - `SimulationManager` releases its PostgreSQL lease when `commitNextDelivery()` returns `null` or when `start()` is invoked on a completed match (prevents falsely displaying `isRunning: true`).
+   - Added admin-only `action: "reset"` on `POST /api/matches/:id/simulate` (clears match deliveries/commentary and predictions while preserving `ai_jobs` cumulative spend telemetry) plus a **Reset Match** button in `/admin`.
+   - Added `DEMO_AUTO_RESET_MS=60000` in `docker-compose.prod.yml` so completed matches auto-reset and start a fresh T20 match after 60 seconds in `ALWAYS` / active-`AUTO` mode (`MANUAL` mode never auto-resets).
+   - `requiredRunRate` returns `null` when `match.status === "completed"`.
+   - Frontend `activeScore` filters deliveries strictly to `currentInnings`, and `useLiveMatch` resets local balls/offline cache cleanly when `lastSeq` drops back to `0`.
+2. **Admin viewer exclusion, configurable idle timeout & `/admin` redesign (`f1cb71c`):**
+   - `RealtimeHub` verifies optional bearer tokens sent via `Sec-WebSocket-Protocol: krikbuzz-auth, <token>` (never leaked in URL query logs). Verified `admin` sessions still receive live updates but are excluded from `activeViewers`, `AUTO` auto-start, and idle keep-alive.
+   - Added `simulation_controls.auto_idle_stop_ms` (`CHECK IN (60000, 300000, 600000, 1200000)`, default `1200000` = 20 min) via migration `0004_stage6_auto_idle_stop.sql`, exposed as a persisted dropdown (`1 min`, `5 min`, `10 min`, `20 min`) in `/admin`.
+   - Rebuilt `/admin` with a cleaner layout: live match snapshot strip, 5 KPI cards, side-by-side Simulation Controls + Timing & Idle Timeout cards, 2×4 AI Usage & Expenditure grid (with cache hit `%`), and compact PostgreSQL lease diagnostics.
