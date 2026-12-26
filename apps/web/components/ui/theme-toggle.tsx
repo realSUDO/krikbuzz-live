@@ -21,13 +21,15 @@ function applyTheme(theme: ResolvedTheme, animate = false) {
     "(prefers-reduced-motion: reduce)"
   ).matches;
   const doc = document as Document & {
-    startViewTransition?: (cb: () => void) => unknown;
+    startViewTransition?: (cb: () => void) => { ready?: Promise<void>; finished?: Promise<void> };
   };
 
   if (animate && !reducedMotion && typeof doc.startViewTransition === "function") {
-    doc.startViewTransition(() => {
+    const t = doc.startViewTransition(() => {
       root.dataset.theme = theme;
     });
+    t.ready?.catch(() => {});
+    t.finished?.catch(() => {});
     return;
   }
 

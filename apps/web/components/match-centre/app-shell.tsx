@@ -11,7 +11,6 @@ import {
   IconUser,
 } from "@/components/ui/icons";
 import { TeamFlag } from "@/components/ui/team-flag";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ConnectionBadge } from "@/components/match-centre/connection-status";
 import { PlayerStats } from "@/components/match-centre/player-stats";
 import { AnimatePresence, motion } from "framer-motion";
@@ -163,8 +162,6 @@ export function TopNav({
           {showConnectionBadge && (
             <ConnectionBadge state={connectionState} compact />
           )}
-
-          <ThemeToggle />
 
           {currentUser ? (
             <button

@@ -47,9 +47,11 @@ function toggleThemeWithTransition(): "light" | "dark" {
   };
 
   if (!reducedMotion && typeof doc.startViewTransition === "function") {
-    doc.startViewTransition(() => {
+    const t = doc.startViewTransition(() => {
       root.dataset.theme = next;
-    });
+    }) as { ready?: Promise<void>; finished?: Promise<void> };
+    t.ready?.catch(() => {});
+    t.finished?.catch(() => {});
   } else {
     root.dataset.theme = next;
   }

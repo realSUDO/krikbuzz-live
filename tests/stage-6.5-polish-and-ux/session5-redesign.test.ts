@@ -26,7 +26,13 @@ describe("Stage 6.5 Session 5 — Authentic Cricket UI Redesign & Dual Theme", (
     expect(css).toContain("#34D399");
     expect(manifest).toContain('background_color: "#FAFBFD"');
     expect(manifest).toContain('theme_color: "#0F4C81"');
-    expect(appShell).toContain("ThemeToggle");
+    // ThemeToggle moved into ProfileMenu sidebar — verify theme switching lives there
+    const profileMenu = readFileSync(
+      resolve(ROOT, "apps/web/components/match-centre/profile-menu.tsx"),
+      "utf8"
+    );
+    expect(profileMenu, "ProfileMenu should have a theme switch control").toContain('role="switch"');
+    expect(profileMenu, "ProfileMenu should track dark mode state").toContain("isDark");
     expect(appShell).not.toContain('href="/admin"');
     // 4-tab labeled floating pill mobile nav using transform-free fixed wrapper
     expect(appShell).toContain("pointer-events-none fixed inset-x-0 bottom-0");
