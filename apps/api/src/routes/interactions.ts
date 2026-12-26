@@ -89,16 +89,22 @@ export function createInteractionRouter(
       bucket?: unknown;
     };
 
-    const inningsNum = Number(body.innings);
-    const overNum = Number(body.over);
-    if (!Number.isInteger(inningsNum) || (inningsNum !== 1 && inningsNum !== 2)) {
+    const rawInnings = body.innings;
+    const rawOver = body.over;
+    if (
+      typeof rawInnings !== 'number' ||
+      !Number.isInteger(rawInnings) ||
+      (rawInnings !== 1 && rawInnings !== 2)
+    ) {
       sendError(res, 400, 'Field "innings" must be 1 or 2', 'INVALID_INNINGS');
       return;
     }
-    if (!Number.isInteger(overNum) || overNum < 1) {
+    if (typeof rawOver !== 'number' || !Number.isInteger(rawOver) || rawOver < 1) {
       sendError(res, 400, 'Field "over" must be a positive integer', 'INVALID_OVER');
       return;
     }
+    const inningsNum = rawInnings;
+    const overNum = rawOver;
     if (!isValidPredictionBucket(body.bucket)) {
       sendError(
         res,
@@ -228,7 +234,14 @@ export function createInteractionRouter(
       return;
     }
 
-    const exists = await matchRepo.matchExists(matchId);
+    let exists: boolean;
+    try {
+      exists = await matchRepo.matchExists(matchId);
+    } catch (err) {
+      console.error(`Failed to check match existence for /chat (${matchId}):`, err);
+      sendError(res, 500, 'Failed to save chat message', 'CHAT_ERROR');
+      return;
+    }
     if (!exists) {
       sendError(res, 404, `Match '${matchId}' not found`, 'MATCH_NOT_FOUND');
       return;
