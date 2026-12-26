@@ -32,6 +32,8 @@ export type SimulationManagerOptions = {
   leaseTtlMs?: number;
   leaseRenewMs?: number;
   autoIdleStopMs?: number;
+  /** When > 0, completed demo matches auto-reset & restart after this delay in ALWAYS/active-AUTO mode. */
+  autoResetDelayMs?: number;
   outcomeGenerator?: () => DeliveryOutcome;
   onDeliveryCommitted?: (matchId: string, seq: number) => void;
   onBallCommitted?: (delivery: QueuedCommentaryDelivery) => void;
@@ -55,6 +57,7 @@ export class SimulationManager {
   private readonly leaseTtlMs: number;
   private readonly leaseRenewMs: number;
   private readonly autoIdleStopMs: number;
+  private readonly autoResetDelayMs: number;
   private readonly outcomeGenerator: () => DeliveryOutcome;
   private readonly onDeliveryCommitted?: (matchId: string, seq: number) => void;
   private readonly onBallCommitted?: (delivery: QueuedCommentaryDelivery) => void;
@@ -68,6 +71,7 @@ export class SimulationManager {
   private readonly loops = new Map<string, ActiveLoop>();
   private readonly viewerCounts = new Map<string, number>();
   private readonly lastZeroViewerAt = new Map<string, number>();
+  private readonly autoResetTimers = new Map<string, NodeJS.Timeout>();
   private idleCheckTimer: NodeJS.Timeout | null = null;
 
   constructor(
@@ -79,6 +83,7 @@ export class SimulationManager {
     this.leaseTtlMs = options.leaseTtlMs ?? DEFAULT_LEASE_TTL_MS;
     this.leaseRenewMs = options.leaseRenewMs ?? DEFAULT_LEASE_RENEW_MS;
     this.autoIdleStopMs = options.autoIdleStopMs ?? DEFAULT_AUTO_IDLE_STOP_MS;
+    this.autoResetDelayMs = Math.max(0, options.autoResetDelayMs ?? 0);
     this.outcomeGenerator = options.outcomeGenerator ?? generateDeliveryOutcome;
     this.onDeliveryCommitted = options.onDeliveryCommitted;
     this.onBallCommitted = options.onBallCommitted;
@@ -124,6 +129,13 @@ export class SimulationManager {
       await this.repo.recordViewerActivity(matchId);
       const ctrl = await this.repo.getSimulationControl(matchId);
       if (ctrl?.mode === 'AUTO' && !this.loops.has(matchId)) {
+        const detail = await this.repo.getMatchDetail(matchId, activeCount);
+        if (detail?.match.status === 'completed') {
+          if (this.autoResetDelayMs > 0 && this.repo.resetMatch) {
+            this.scheduleAutoReset(matchId);
+          }
+          return;
+        }
         try {
           await this.start(matchId, {
             mode: 'AUTO',
@@ -180,6 +192,35 @@ export class SimulationManager {
       throw new MatchNotFoundError(matchId);
     }
 
+    // Avoid acquiring a phantom `isRunning: true` lease on an already-completed match
+    const existingDetail = await this.repo.getMatchDetail(
+      matchId,
+      this.getActiveViewerCount(matchId),
+    );
+    if (existingDetail?.match.status === 'completed') {
+      const ctrl = await this.repo.releaseLease(matchId, this.ownerId, {
+        force: true,
+      });
+      const effectiveMode = options.mode ?? ctrl?.mode;
+      if (
+        this.autoResetDelayMs > 0 &&
+        this.repo.resetMatch &&
+        (effectiveMode === 'ALWAYS' ||
+          (effectiveMode === 'AUTO' && this.getActiveViewerCount(matchId) > 0))
+      ) {
+        this.scheduleAutoReset(matchId);
+      }
+      if (ctrl && options.mode) {
+        const updated = await this.repo.updateSimulationSettings(matchId, {
+          mode: options.mode,
+          intervalMs: options.intervalMs,
+        });
+        if (updated) return this.toStatus(updated, existingDetail.match.lastSeq);
+      }
+      if (ctrl) return this.toStatus(ctrl, existingDetail.match.lastSeq);
+    }
+
+    this.clearAutoReset(matchId);
     const acquired = await this.repo.acquireLease(
       matchId,
       this.ownerId,
@@ -192,10 +233,11 @@ export class SimulationManager {
     }
 
     this.startLoop(matchId, acquired.intervalMs);
-    return this.toStatus(acquired, 0);
+    return this.toStatus(acquired, existingDetail?.match.lastSeq ?? 0);
   }
 
   async stop(matchId: string, options?: { lastError?: string | null }): Promise<SimulationStatus> {
+    this.clearAutoReset(matchId);
     this.stopLoop(matchId);
     const updated = await this.repo.releaseLease(matchId, this.ownerId, {
       lastError: options?.lastError ?? null,
@@ -211,6 +253,70 @@ export class SimulationManager {
       this.getActiveViewerCount(matchId),
     );
     return this.toStatus(updated, detail?.match.lastSeq ?? 0);
+  }
+
+  async reset(matchId: string): Promise<SimulationStatus> {
+    if (!this.repo.resetMatch) {
+      throw new Error('Match reset is not supported by this repository.');
+    }
+
+    this.clearAutoReset(matchId);
+    this.stopLoop(matchId);
+
+    const updated = await this.repo.resetMatch(matchId);
+    if (!updated) {
+      throw new MatchNotFoundError(matchId);
+    }
+
+    await this.eventBus.publish(getMatchChannel(matchId), {
+      type: 'match_status',
+      matchId,
+      status: 'scheduled',
+      currentInnings: 1,
+      target: null,
+      resultSummary: null,
+    });
+
+    return this.toStatus(updated, 0);
+  }
+
+  private clearAutoReset(matchId: string): void {
+    const timer = this.autoResetTimers.get(matchId);
+    if (!timer) return;
+    clearTimeout(timer);
+    this.autoResetTimers.delete(matchId);
+  }
+
+  private scheduleAutoReset(matchId: string): void {
+    if (this.autoResetDelayMs <= 0 || !this.repo.resetMatch) return;
+    if (this.autoResetTimers.has(matchId)) return;
+
+    const timer = setTimeout(() => {
+      this.autoResetTimers.delete(matchId);
+      void (async () => {
+        try {
+          const ctrl = await this.repo.getSimulationControl(matchId);
+          if (!ctrl || ctrl.mode === 'MANUAL') return;
+          if (
+            ctrl.mode === 'AUTO' &&
+            this.getActiveViewerCount(matchId) <= 0
+          ) {
+            return;
+          }
+          await this.reset(matchId);
+          await this.start(matchId, {
+            mode: ctrl.mode,
+            intervalMs: ctrl.intervalMs,
+          });
+        } catch (err) {
+          if (!(err instanceof LeaseConflictError)) {
+            console.error(`Auto-reset failed for ${matchId}:`, err);
+          }
+        }
+      })();
+    }, this.autoResetDelayMs);
+    timer.unref();
+    this.autoResetTimers.set(matchId, timer);
   }
 
   async setMode(
@@ -310,8 +416,9 @@ export class SimulationManager {
       );
 
       if (!committed) {
-        // Match completed or lease no longer held
+        // Match completed or lease no longer held — release lease so DB never stays falsely `isRunning: true`
         this.stopLoop(matchId);
+        await this.repo.releaseLease(matchId, this.ownerId);
         return false;
       }
 
@@ -371,6 +478,14 @@ export class SimulationManager {
       if (committed.matchEnded) {
         this.stopLoop(matchId);
         await this.repo.releaseLease(matchId, this.ownerId);
+        const ctrl = await this.repo.getSimulationControl(matchId);
+        if (
+          ctrl &&
+          (ctrl.mode === 'ALWAYS' ||
+            (ctrl.mode === 'AUTO' && this.getActiveViewerCount(matchId) > 0))
+        ) {
+          this.scheduleAutoReset(matchId);
+        }
       }
 
       return true;
@@ -405,6 +520,10 @@ export class SimulationManager {
       clearInterval(this.idleCheckTimer);
       this.idleCheckTimer = null;
     }
+    for (const timer of this.autoResetTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.autoResetTimers.clear();
     const activeIds = [...this.loops.keys()];
     for (const matchId of activeIds) {
       this.stopLoop(matchId);

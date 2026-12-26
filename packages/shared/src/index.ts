@@ -354,7 +354,7 @@ export type AskResponse = {
 
 // Simulation Control (Admin)
 export type SimulateRequest = {
-  action: 'start' | 'stop' | 'set_mode';
+  action: 'start' | 'stop' | 'set_mode' | 'reset';
   mode?: SimulationMode;
   intervalMs?: number;
 };

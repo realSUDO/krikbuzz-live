@@ -18,6 +18,7 @@ const VALID_ACTIONS = new Set<SimulateRequest['action']>([
   'start',
   'stop',
   'set_mode',
+  'reset',
 ]);
 
 export type MatchRouterOptions = {
@@ -131,7 +132,7 @@ export function createMatchRouter(options: MatchRouterOptions): Router {
       sendError(
         res,
         400,
-        'Body field "action" must be one of: start, stop, set_mode',
+        'Body field "action" must be one of: start, stop, set_mode, reset',
         'INVALID_ACTION',
       );
       return;
@@ -183,6 +184,8 @@ export function createMatchRouter(options: MatchRouterOptions): Router {
         });
       } else if (body.action === 'stop') {
         status = await simulator.stop(matchId);
+      } else if (body.action === 'reset') {
+        status = await simulator.reset(matchId);
       } else {
         status = await simulator.setMode(
           matchId,

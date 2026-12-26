@@ -21,6 +21,7 @@ import {
   innings,
   matches,
   players,
+  predictions,
   simulationControls,
 } from '../db/schema/index.js';
 import type { QueuedCommentaryDelivery } from '../ai/commentary-worker.js';
@@ -107,6 +108,7 @@ export interface MatchRepository {
     ownerId: string,
     outcome: DeliveryOutcome,
   ): Promise<CommitDeliveryResult | null>;
+  resetMatch?(matchId: string): Promise<SimulationControlRow | null>;
 }
 
 function toPlayerRecord(row: typeof players.$inferSelect): PlayerRecord {
@@ -304,7 +306,7 @@ export class PostgresMatchRepository implements MatchRepository {
         ? buildScoreSnapshot(current.totalRuns, current.wickets, current.legalBalls)
         : null;
       const rrr =
-        current && m.currentInnings === 2
+        current && m.currentInnings === 2 && m.status !== 'completed'
           ? calculateRequiredRunRate(
               m.target,
               current.totalRuns,
@@ -397,7 +399,9 @@ export class PostgresMatchRepository implements MatchRepository {
       snapshots.find((s) => s.number === matchRow.currentInnings) ?? null;
 
     const rrr =
-      currentInnings && matchRow.currentInnings === 2
+      currentInnings &&
+      matchRow.currentInnings === 2 &&
+      matchRow.status !== 'completed'
         ? calculateRequiredRunRate(
             matchRow.target,
             currentInnings.score.runs,
@@ -891,6 +895,79 @@ export class PostgresMatchRepository implements MatchRepository {
           },
         },
       };
+    });
+  }
+
+  async resetMatch(matchId: string): Promise<SimulationControlRow | null> {
+    return this.db.transaction(async (tx) => {
+      const [matchRow] = await tx
+        .select()
+        .from(matches)
+        .where(eq(matches.id, matchId))
+        .for('update');
+
+      if (!matchRow) return null;
+
+      // Clear match deliveries (cascades ai_commentary) & predictions so leaderboard resets fairly.
+      // Preserve ai_jobs so cumulative AI usage & spend telemetry stay honest in /admin.
+      await tx.delete(predictions).where(eq(predictions.matchId, matchId));
+      await tx.delete(deliveries).where(eq(deliveries.matchId, matchId));
+
+      const now = new Date();
+      await tx
+        .update(innings)
+        .set({
+          totalRuns: 0,
+          wickets: 0,
+          legalBalls: 0,
+          extrasWide: 0,
+          extrasNoBall: 0,
+          extrasBye: 0,
+          extrasLegBye: 0,
+          status: 'in_progress',
+        })
+        .where(and(eq(innings.matchId, matchId), eq(innings.number, 1)));
+
+      await tx
+        .update(innings)
+        .set({
+          totalRuns: 0,
+          wickets: 0,
+          legalBalls: 0,
+          extrasWide: 0,
+          extrasNoBall: 0,
+          extrasBye: 0,
+          extrasLegBye: 0,
+          status: 'pending',
+        })
+        .where(and(eq(innings.matchId, matchId), eq(innings.number, 2)));
+
+      await tx
+        .update(matches)
+        .set({
+          status: 'scheduled',
+          currentInnings: 1,
+          lastSeq: 0,
+          target: null,
+          resultSummary: null,
+          updatedAt: now,
+        })
+        .where(eq(matches.id, matchId));
+
+      const [updatedCtrl] = await tx
+        .update(simulationControls)
+        .set({
+          isRunning: false,
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          startedAt: null,
+          lastError: null,
+          updatedAt: now,
+        })
+        .where(eq(simulationControls.matchId, matchId))
+        .returning();
+
+      return updatedCtrl ? toControlRow(updatedCtrl) : null;
     });
   }
 }

@@ -196,8 +196,13 @@ export function MatchCentre() {
     return matchPred?.bucket ?? null;
   }, [isApiLive, submittedBucket, myPredictions, effectivePredictionWindow]);
 
+  const latestBallForCurrentInnings = isApiLive
+    ? [...displayedBalls]
+        .reverse()
+        .find((b) => b.innings === liveMatch.detail?.match.currentInnings)
+    : displayedBalls[displayedBalls.length - 1];
   const activeScore =
-    displayedBalls[displayedBalls.length - 1]?.score ??
+    latestBallForCurrentInnings?.score ??
     liveMatch.detail?.currentInnings?.score;
   const lastSeq = isApiLive
     ? liveMatch.lastSeq

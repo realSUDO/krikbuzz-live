@@ -177,11 +177,19 @@ export function AdminDashboard() {
   }
 
   async function runAction(
-    action: "start" | "stop" | "set_mode",
+    action: "start" | "stop" | "set_mode" | "reset",
     mode?: SimulationMode,
     customInterval?: number
   ) {
     if (!authToken) return;
+    if (
+      action === "reset" &&
+      !window.confirm(
+        "Reset the demo match to 0/0 (clears deliveries and predictions, preserves AI spend telemetry)?"
+      )
+    ) {
+      return;
+    }
     setBusy(true);
     setStatusError(null);
     setFeedback(null);
@@ -200,7 +208,9 @@ export function AdminDashboard() {
           ? "Simulator started."
           : action === "stop"
             ? "Simulator stopped."
-            : `Updated simulation mode to ${mode}.`
+            : action === "reset"
+              ? "Demo match reset to 0/0. Click Start Simulator to begin a fresh match."
+              : `Updated simulation mode to ${mode}.`
       );
       await refreshStatus(authToken);
     } finally {
@@ -481,6 +491,14 @@ export function AdminDashboard() {
                       onClick={() => void runAction("stop")}
                     >
                       Stop Simulator
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="lg"
+                      disabled={busy || isOffline}
+                      onClick={() => void runAction("reset")}
+                    >
+                      Reset Match
                     </Button>
                   </div>
 

@@ -134,9 +134,14 @@ export function createAppServer(options: CreateAppOptions): AppContext {
   let simulator: SimulationManager | null = null;
 
   if (repo) {
+    const autoResetDelayMs = Math.max(
+      0,
+      Number(process.env.DEMO_AUTO_RESET_MS ?? 0),
+    );
     simulator =
       options.simulator ??
       new SimulationManager(repo, eventBus, {
+        autoResetDelayMs,
         onBallCommitted: commentaryWorker
           ? (delivery) => {
               commentaryWorker.enqueue(delivery);

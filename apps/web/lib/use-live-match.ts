@@ -15,6 +15,7 @@ import {
 } from "@/lib/live-match-client";
 import {
   buildCachedMatchSnapshot,
+  clearCachedMatchSnapshot,
   readCachedMatchSnapshot,
   writeCachedMatchSnapshot,
 } from "@/lib/offline-match-cache";
@@ -122,24 +123,31 @@ export function useLiveMatch(
       try {
         const snap = await fetchMatchDetail(matchId, controller.signal);
         if (cancelled || !mountedRef.current) return null;
+        const wasReset = snap.match.lastSeq < lastSeqRef.current;
         detailRef.current = snap;
         setDetail(snap);
         setSource("api");
 
-        const mergedBalls =
-          snap.recentBalls.length > 0
+        const mergedBalls = wasReset
+          ? mergeUniqueSortedBalls([], snap.recentBalls)
+          : snap.recentBalls.length > 0
             ? mergeUniqueSortedBalls(liveBallsRef.current, snap.recentBalls)
             : liveBallsRef.current;
         liveBallsRef.current = mergedBalls;
-        if (snap.recentBalls.length > 0) {
+        if (wasReset || snap.recentBalls.length > 0) {
           setLiveBalls(mergedBalls);
         }
 
-        const highestSeq = Math.max(
-          lastSeqRef.current,
-          snap.match.lastSeq,
-          snap.recentBalls[snap.recentBalls.length - 1]?.seq ?? 0
-        );
+        const highestSeq = wasReset
+          ? Math.max(
+              snap.match.lastSeq,
+              snap.recentBalls[snap.recentBalls.length - 1]?.seq ?? 0
+            )
+          : Math.max(
+              lastSeqRef.current,
+              snap.match.lastSeq,
+              snap.recentBalls[snap.recentBalls.length - 1]?.seq ?? 0
+            );
         lastSeqRef.current = highestSeq;
         setLastSeq(highestSeq);
 
@@ -148,6 +156,9 @@ export function useLiveMatch(
           snap.match.updatedAt;
         setLastSyncedAt(syncedAt);
 
+        if (wasReset) {
+          clearCachedMatchSnapshot(matchId);
+        }
         flushCache(syncedAt);
         return snap;
       } catch {

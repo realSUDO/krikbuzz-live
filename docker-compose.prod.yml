@@ -66,6 +66,7 @@ services:
       NODE_ENV: production
       PORT: "3001"
       RUN_IN_PROCESS_WORKER: "false"
+      DEMO_AUTO_RESET_MS: "60000"
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       VALKEY_URL: redis://valkey:6379
     depends_on:
