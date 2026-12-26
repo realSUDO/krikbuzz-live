@@ -1,0 +1,101 @@
+# Stage 6.5 — Product Polish, Realism & UX Hardening Plan (Sessions)
+
+**Status:** Draft — Ready for Session 1 (v0.1)  
+**Date:** 2026-12-26  
+**Spec Reference:** [`spec.md`](./spec.md)  
+**Branch:** `feat/stage-6.5-polish-and-realism`
+
+> Built in **focused mini-sessions** — one clear outcome per session, verified and committed cleanly before moving on. **Session 1 writes zero app code**: it audits the live app from a real fan's eyes and locks every design & bug decision first.
+
+---
+
+## Session Roadmap
+
+| Session | Focus | Code Changes? | Exit Checkpoint |
+| :---: | :--- | :---: | :--- |
+| **1** | **User-Perspective Bug Audit & Design Inspiration** | No (research + spec update) | Complete prioritized Bug Ledger (`P0`/`P1`/`P2`), reference screenshots/notes (ESPNcricinfo, Cricbuzz, SofaScore, Athletic), locked theme decision (`UQ-65-01`), confirmed fix order |
+| **2** | **Kill All Mock Data & Dev Leaks (Honesty Pass)** | Yes (`api` + `web` + migration `0005` if approved) | Zero fake matches (`SA vs ENG`, `MI vs RCB`, etc.), zero `MOCK_DATASET` runtime leaks, dev `States` popover gone in prod, real `currentPartnership` / `lastWicket` / `fallOfWickets` / match metadata |
+| **3** | **Smart, Realistic T20 Cricket Simulator** | Yes (`apps/api/src/domain/` + tests) | Phase-aware (PP/Mid/Death), RRR chase-aware, role/tailender-aware, set-batter curve, 4-over bowler quota, free-hit after no-ball, 200-innings Monte-Carlo sanity test passing |
+| **4** | **Predictions UX Overhaul** | Yes (`apps/web` + minor `api` read helper if needed) | Crystal-clear target over, live balls-to-lock countdown, `+10 / +3 / 0` scoring legend, real previous-over outcome & points, rank summary, smooth sign-in-to-predict flow |
+| **5** | **Authentic Cricket UI Redesign (Anti-Dashboard)** | Yes (`apps/web` + PWA theme/icons) | Reference-inspired redesign across desktop (1440px) & mobile (390px): sharp score hero, over-grouped commentary feed, clean scorecard + FoW, compact recent-overs strip, calm hairline hierarchy, matching PWA manifest/icons |
+| **6** | **Full Verification, Visual Pass & Merge** | Tests + polish fixes | Full desktop/mobile visual review, live EC2 deploy, `pnpm lint` + `pnpm build` + `pnpm test` green, ready to enter **Stage 7 — Evaluation Hardening** |
+
+---
+
+## Session 1 — User-Perspective Bug Audit & Design Inspiration *(Start Here Next!)*
+
+**Goal:** Experience Krikbuzz Live strictly **as a real cricket fan** (not as its developer) and collect every single visual, domain, UX, and honesty bug before coding anything.
+
+**Checklist:**
+1. Walk through the live deployed app on **both mobile (390px)** and **desktop (1440px)**:
+   - Anonymous first load (what confuses a brand-new visitor in the first 5 seconds?)
+   - Feed / ticker / match switching (flag every fake or misleading card/status)
+   - Scoreboard & match header (innings 1, innings break, innings 2 chase, completed)
+   - Ball-by-ball timeline & AI commentary (readability, pending state, end-of-over breaks)
+   - Scorecard tab (batting, bowling, extras, missing FoW/partnerships)
+   - Predictions panel (what isn't obvious? what happens when signed out / locked / settled?)
+   - Fan Chat & Ask the Match (empty states, error feedback, rate limit / refusal feel)
+   - Auth modal & `/admin` link discoverability
+   - Offline PWA / standalone installed app feel
+2. Collect **real visual inspiration** from the web (ESPNcricinfo match centre, SofaScore live match, Cricbuzz mobile score, The Athletic editorial typography) — note specifically *what* makes them feel real, calm, sharp, and non-dashboardy.
+3. Lock the 4 open decisions in [`spec.md` §5](./spec.md#5-open-decisions-for-session-1):
+   - **`UQ-65-01`:** Dark **Broadcast Meets Editorial** (`brief.md` §9) vs **Crisp Editorial Light**
+   - **`UQ-65-02`:** 1 real match (`demo`) vs additional seeded match
+   - **`UQ-65-03`:** DB fields for `series` / `venue` / `toss_summary` (`0005` migration) + derived FoW/partnership
+   - **`UQ-65-04`:** Final prioritized **Bug Ledger** (`P0` / `P1` / `P2`) appended to `spec.md`
+
+**Exit condition:** Approved Bug Ledger + chosen visual direction + clear green light to code Session 2.
+
+---
+
+## Session 2 — Zero Mock Data & Production Hygiene
+
+- Replace `buildMatchFeedCards()` and hardcoded ticker with real `GET /api/matches` list (with honest empty/loading/error states and accurate `LIVE` / `BREAK` / `RESULT` / `SCHEDULED` badges).
+- Add real match metadata (`series`, `venue`, `toss_summary` if approved in `UQ-65-03`) + Drizzle migration `0005`.
+- Derive **real** `currentPartnership`, `lastWicket`, and `fallOfWickets` from persisted `deliveries` in `apps/api/src/services/match-repository.ts`.
+- Remove all `MOCK_DATASET` runtime references from `match-centre.tsx` and `live-match-client.ts`.
+- Remove (or strictly dev-gate) the `"States"` preview menu and mock advance/reset controls from `app-shell.tsx` & `match-centre.tsx`.
+- Update/add tests confirming zero mock strings leak into production components and zero API regressions.
+
+---
+
+## Session 3 — Smart, Realistic T20 Cricket Simulator
+
+- Upgrade `apps/api/src/domain/cricket.ts`:
+  - Phase multipliers (Powerplay `1–6`, Middle `7–15`, Death `16–20`).
+  - Innings 2 chase / RRR pressure adjustment.
+  - Batter role (`batter`/`keeper`/`all_rounder`/`bowler`) & balls-faced "set batter" curve.
+  - Enforced T20 bowler **4-over cap** and realistic rotation.
+  - Free-hit handling on delivery immediately after a `no_ball`.
+  - Realistic extras & wicket distributions.
+- Add `tests/stage-6.5-polish-and-ux/realistic-simulator.test.ts` running a 200-innings Monte-Carlo check (median total, median wickets, extras %, max bowler overs ≤ 4, no invalid free-hit wickets).
+- Ensure Stage 3 cricket-domain tests remain 100% green.
+
+---
+
+## Session 4 — Predictions UX Overhaul
+
+- Redesign `PredictionPanel` around instant clarity:
+  - Target over header + live subtitle (`Current over: X.Y · Locks in N balls`).
+  - Compact scoring legend (`Exact +10` · `Next +3` · `Miss 0`).
+  - Clear `0–5` / `6–10` / `11+` bucket selector cards (`>= 48px` mobile tap targets) + dynamic plain-English preview line before submit.
+  - Live locked/in-progress/settled state using **real** `predictions/me` data (actual runs, winning bucket, points awarded, current rank).
+  - Friendly sign-in-to-predict CTA for anonymous users.
+
+---
+
+## Session 5 — Authentic Cricket UI Redesign (Anti-Dashboard)
+
+- Apply the locked Session 1 visual system cleanly in `apps/web/app/globals.css` (and align PWA `manifest.ts`, `layout.tsx` `themeColor`, and `public/icons/`!).
+- Refactor match centre components (`app-shell`, `match-header`, `scoreboard`, `recent-overs`, `commentary-feed`, `ball-timeline`, `player-stats`, `fan-chat`, `leaderboard-table`, `ask-match-panel`, `match-feed`) to eliminate nested card bloat and deliver broadcast-grade score hierarchy.
+- Add end-of-over summary dividers inside the commentary feed and real **Fall of Wickets** + **Partnership** readouts in the scorecard.
+- Independently tune **Mobile (390px)** and **Desktop (1440px)** layouts — zero horizontal overflow, clean focus rings, accessible contrast, reduced-motion support.
+
+---
+
+## Session 6 — Verification, Visual Review & Deploy
+
+- Run `pnpm lint`, `pnpm build`, and full `pnpm test`.
+- Inspect live desktop (1440px) & mobile (390px) screenshots/walkthrough covering `scheduled`, `live`, `innings_break`, `completed`, `offline`, `empty`, and `error` states.
+- Fix every remaining `P0`/`P1` item from the Session 1 Bug Ledger.
+- Merge `feat/stage-6.5-polish-and-realism` → `main`, verify live EC2 deployment & PWA icons, and kick off **Stage 7 — Evaluation Hardening**!
