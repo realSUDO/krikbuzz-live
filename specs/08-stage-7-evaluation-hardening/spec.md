@@ -123,9 +123,9 @@ Gated by `RUN_PG_HARDENING_TESTS=1` (points at a disposable `TEST_DATABASE_URL`,
 
 ---
 
-## 5. Open Decisions / Assumptions to Confirm Before Executing Session 2
+## 5. Locked Decisions (`UQ-7-01..04`)
 
-1. **`UQ-7-01` — Real-DB test execution environment:** Run `postgres-integrity.test.ts` and `realtime-50-clients.test.ts` locally against Docker Compose (`postgres` + `valkey`), gated by `RUN_PG_HARDENING_TESTS=1` so default `pnpm test` (and GitHub Actions unit job) stays fast without requiring live Postgres/Valkey services. *(Recommended: Yes — add a dedicated `pnpm test:hardening` script in root `package.json`.)*
-2. **`UQ-7-02` — Production `SIMULATION_MODE` during evaluation:** Keep `AUTO` (starts on first viewer, stops after idle timeout) for cost protection, or temporarily switch to `ALWAYS` right before evaluator submission? *(Document both in `docs/submission-dossier.md`.)*
-3. **`UQ-7-03` — G1/G2 bonus features:** Defer **G1 (2-instance WS Valkey demo)** and **G2 (AI innings summary)** until after `S7-A..S7-F` are green? *(Recommended: Yes — lock the 100 mandatory points first; revisit bonuses only if time remains.)*
-4. **`UQ-7-04` — Live EC2 smoke test scope:** Read-only by default (health, matches, balls, leaderboard, manifest, SW, WS replay, `401` checks) so evaluation smoke runs never pollute live `demo` chat/predictions/AI spend unless `--mutate` is explicitly passed with throwaway credentials.
+1. **`UQ-7-01` — Real-DB test execution environment (LOCKED):** Gate `postgres-integrity.test.ts` behind `RUN_PG_HARDENING_TESTS=1` via `pnpm test:hardening` (`pnpm test:stage7` runs non-DB hardening suites) so default `pnpm test` stays fast without live Postgres/Valkey services.
+2. **`UQ-7-02` — Production `SIMULATION_MODE` during evaluation (LOCKED):** Keep `AUTO` in production (cost-safe) and document how to toggle `ALWAYS` right before evaluation inside `docs/submission-dossier.md`.
+3. **`UQ-7-03` — G1/G2 bonus features (LOCKED):** Defer **G1 (2-instance WS Valkey demo)** and **G2 (AI innings summary)** until after `S7-A..S7-F` are green.
+4. **`UQ-7-04` — Live EC2 smoke test scope (LOCKED):** Keep `scripts/eval-smoke.mjs` read-only by default (health, matches, balls, leaderboard, manifest, SW, WS replay, `401` checks) with an optional `--mutate` flag for throwaway credentials.

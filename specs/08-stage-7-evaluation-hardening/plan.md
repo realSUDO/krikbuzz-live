@@ -14,7 +14,7 @@
 | Session | Focus | Key Deliverable | Exit Checkpoint |
 | :---: | :--- | :--- | :--- |
 | **1** | **Spec, Plan & Gap Matrix** | `specs/08-stage-7-evaluation-hardening/{spec,plan}.md` on `feat/stage-7-evaluation-hardening` | ✅ **Done** — Approved roadmap & `UQ-7-01..04` |
-| **2** | **API Contract Suite & Bug Fixes** (`7.1`, `7.2`) | `tests/stage-7-evaluation-hardening/api-contracts.test.ts` | Every `brief.md` §12 endpoint verified verbatim + any edge-case bugs fixed |
+| **2** | **API Contract Suite & Bug Fixes** (`7.1`, `7.2`) | `tests/stage-7-evaluation-hardening/api-contracts.test.ts` | ✅ **Done** — Every `brief.md` §12 endpoint verified verbatim + JSON parse, strict numeric prediction validation, and `/chat` DB-error `500` fixes (114/114 tests) |
 | **3** | **50-Client Realtime Load & Replay** (`7.3`) | `tests/stage-7-evaluation-hardening/realtime-50-clients.test.ts` | 50/50 clients receive every ball `< 1 s`; 15 reconnects replay with 0 gaps / 0 dupes; latency numbers captured |
 | **4** | **Real Postgres Concurrency, Migrations & Recovery** (`7.4`, `7.7`) | `tests/stage-7-evaluation-hardening/postgres-integrity.test.ts` + `pnpm test:hardening` | Clean `0000`–`0005` migrations, idempotent seed, rollback, 10-way prediction race, 5-way lease race, queue retention, and `pg_dump` restore verified |
 | **5** | **AI Hardening & Live Eval Pass** (`7.5`) | `tests/stage-7-evaluation-hardening/ai-hardening.test.ts` + `eval:ai` report | Non-blocking AI hang test, dedupe, Ask refusal, `422` 0-row/0-WS check, live `pnpm eval:ai` output captured |

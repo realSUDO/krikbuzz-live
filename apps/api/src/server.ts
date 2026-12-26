@@ -67,6 +67,28 @@ export function createAppServer(options: CreateAppOptions): AppContext {
 
   const app = express();
   app.use(express.json());
+  app.use(
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      if (
+        err instanceof SyntaxError &&
+        'status' in err &&
+        err.status === 400 &&
+        'body' in err
+      ) {
+        res.status(400).json({
+          error: 'Request body must be valid JSON',
+          code: 'INVALID_JSON',
+        });
+        return;
+      }
+      next(err);
+    },
+  );
 
   const isProduction = process.env.NODE_ENV === 'production';
 

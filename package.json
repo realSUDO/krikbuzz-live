@@ -18,6 +18,8 @@
     "test:stage4": "vitest run tests/stage-4-auth-and-interaction",
     "test:stage5": "vitest run tests/stage-5-ai-integration",
     "test:stage6": "vitest run tests/stage-6-pwa-and-deployment",
+    "test:stage7": "vitest run tests/stage-7-evaluation-hardening",
+    "test:hardening": "RUN_PG_HARDENING_TESTS=1 vitest run tests/stage-7-evaluation-hardening",
     "eval:ai": "pnpm --filter @krikbuzz/api exec tsx src/ai/evals/run-eval.ts",
     "test:coverage": "vitest run --coverage",
     "setup:env": "node scripts/setup-env.js"
