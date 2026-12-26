@@ -274,9 +274,10 @@ export function mapMatchesToFeedCards(
   matches: MatchSummary[]
 ): MatchCardSummary[] {
   return matches.map((m) => {
-    const scoreText = m.score
-      ? `${m.score.runs}/${m.score.wickets} (${m.score.overs})`
-      : undefined;
+    const scoreText =
+      m.status !== "scheduled" && m.score
+        ? `${m.score.runs}/${m.score.wickets} (${m.score.overs})`
+        : undefined;
     const feedStatus =
       m.status === "live" || m.status === "innings_break"
         ? "live"
@@ -310,7 +311,7 @@ export function mapMatchesToFeedCards(
       series: m.series ?? `${m.format} Match`,
       venue: m.venue ?? "",
       pastel: m.status === "live" ? "bg-pastel-sky" : "bg-surface-elevated",
-      isInteractive: true,
+      isInteractive: !m.id.startsWith("queue-"),
       team1: {
         code: m.teamA.code,
         name: m.teamA.name,
@@ -325,7 +326,10 @@ export function mapMatchesToFeedCards(
       team2Score: m.currentInnings === 2 ? scoreText : undefined,
       team2Batting: m.currentInnings === 2,
       statusLine,
-      crr: m.score ? `CRR ${m.score.runRate.toFixed(2)}` : undefined,
+      crr:
+        m.status !== "scheduled" && m.score
+          ? `CRR ${m.score.runRate.toFixed(2)}`
+          : undefined,
     };
   });
 }

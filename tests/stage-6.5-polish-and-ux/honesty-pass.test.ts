@@ -270,5 +270,21 @@ describe("Stage 6.5 Session 2 — Honesty Pass (Zero Mock Data & Derived Stats)"
     expect(cards).toHaveLength(1);
     expect(cards[0]?.status).toBe("result");
     expect(cards[0]?.statusLine).toBe("IND won by 6 wickets");
+
+    const queuedCards = mapMatchesToFeedCards([
+      {
+        ...detail.match,
+        id: "queue-1",
+        status: "scheduled",
+        currentInnings: 1,
+        resultSummary: null,
+        score: { runs: 0, wickets: 0, overs: "0.0", runRate: 0 },
+      },
+    ]);
+    expect(queuedCards[0]?.status).toBe("upcoming");
+    expect(queuedCards[0]?.isInteractive).toBe(false);
+    expect(queuedCards[0]?.team1Score).toBeUndefined();
+    expect(queuedCards[0]?.crr).toBeUndefined();
+    expect(queuedCards[0]?.statusLine).toBe("Up next in queue");
   });
 });

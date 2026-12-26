@@ -121,7 +121,7 @@ function MatchCardItem({
             >
               {match.team1Score}
             </span>
-          ) : (
+          ) : match.status === "upcoming" ? null : (
             <span className="shrink-0 text-xs text-foreground-subtle">
               Yet to bat
             </span>
@@ -352,7 +352,9 @@ function QuickCheckSection({
           Quick Check
         </h2>
         <span className="text-[11px] font-medium text-foreground-subtle">
-          {innings.battingTeam.code} chase snapshot
+          {innings.innings === 2 && match.status === "live"
+            ? `${innings.battingTeam.code} chase snapshot`
+            : `${innings.battingTeam.code} innings snapshot`}
         </span>
       </div>
 

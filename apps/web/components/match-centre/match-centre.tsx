@@ -444,6 +444,8 @@ export function MatchCentre() {
     : undefined;
 
   function handleSelectMatch(matchId: string) {
+    const label =
+      matchList.find((m) => m.id === matchId)?.title ?? matchId;
     setActiveMatchId(matchId);
     setSelectedInnings(null);
     setPredictionErrorState(null);
@@ -454,12 +456,14 @@ export function MatchCentre() {
     setDesktopTab("match");
     setMobileTab("feed");
     setMobileShowLiveDetail(true);
-    setLiveAnnouncement(`Opened match centre for ${matchId}.`);
+    setLiveAnnouncement(`Opened match centre for ${label}.`);
   }
 
   // In-place live match switcher used inside Chat / Ask AI when >1 match is live
   function handleSwitchLiveMatchInPlace(matchId: string) {
     if (matchId === activeMatchId) return;
+    const label =
+      matchList.find((m) => m.id === matchId)?.title ?? matchId;
     setActiveMatchId(matchId);
     setSelectedInnings(null);
     setPredictionErrorState(null);
@@ -467,7 +471,7 @@ export function MatchCentre() {
     setChatMessages([]);
     setChatError(null);
     setMobileScorecardExpanded(false);
-    setLiveAnnouncement(`Switched chat to match ${matchId}.`);
+    setLiveAnnouncement(`Switched chat to ${label}.`);
   }
 
   function handleMobileTabChange(next: MobileNavTab) {

@@ -30,9 +30,11 @@ export function RecentOvers({
           <CardTitle>Recent Overs</CardTitle>
         </div>
         <span className="font-mono text-[11px] font-medium text-foreground-subtle tabular-nums">
-          {overs.length > 0
-            ? `Overs ${overs[0].over}–${overs[overs.length - 1].over}`
-            : "—"}
+          {overs.length === 0
+            ? "—"
+            : overs.length === 1
+              ? `Over ${overs[0].over}`
+              : `Overs ${overs[0].over}–${overs[overs.length - 1].over}`}
         </span>
       </CardHeader>
 

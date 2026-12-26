@@ -40,6 +40,8 @@ export function PlayerStats({
     ? innings.bowlers
     : innings.bowlers.slice(0, 4);
 
+  const idPrefix = embedded ? "stats-inline" : "stats";
+
   const headerContent = (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-foreground/[0.08] px-4 py-2.5">
       <div className="flex items-center gap-2">
@@ -61,7 +63,7 @@ export function PlayerStats({
 
       <div className="flex items-center gap-2">
         <SegmentedTabs<StatsView>
-          idPrefix={embedded ? "stats-inline" : "stats"}
+          idPrefix={idPrefix}
           ariaLabel="Player statistics section"
           size="sm"
           value={view}
@@ -123,8 +125,8 @@ export function PlayerStats({
         visibleBatters.length > 0 && (
           <div
             role="tabpanel"
-            id="stats-panel-batting"
-            aria-labelledby="stats-tab-batting"
+            id={`${idPrefix}-panel-batting`}
+            aria-labelledby={`${idPrefix}-tab-batting`}
           >
             <div className="kb-scroll overflow-x-auto">
               <table className="w-full min-w-[320px] border-collapse text-left text-xs tabular-nums">
@@ -259,8 +261,8 @@ export function PlayerStats({
         visibleBowlers.length > 0 && (
           <div
             role="tabpanel"
-            id="stats-panel-bowling"
-            aria-labelledby="stats-tab-bowling"
+            id={`${idPrefix}-panel-bowling`}
+            aria-labelledby={`${idPrefix}-tab-bowling`}
             className="kb-scroll overflow-x-auto"
           >
             <table className="w-full min-w-[320px] border-collapse text-left text-xs tabular-nums">
